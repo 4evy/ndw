@@ -1,26 +1,27 @@
 { lib }:
 let
-  q = lib.escapeShellArg;
+  q = lib.strings.escapeShellArg;
   inherit (import ../plist.nix { inherit lib; }) xml;
-  keyPath = name: lib.replaceStrings [ "." ] [ "\\." ] name;
+  checkDomain = import ../../defaults/domain.nix { inherit lib; };
+  keyPath = name: lib.strings.replaceStrings [ "." ] [ "\\." ] name;
   dictionary = path: ''
-    if [ "$(/usr/bin/plutil -type ${q path} "$work/updated.plist" 2>/dev/null)" != dictionary ]; then
-      /usr/bin/plutil -replace ${q path} -dictionary "$work/updated.plist"
+    if ! /usr/bin/plutil -type ${q path} -expect dictionary -- "$work/updated.plist" >/dev/null 2>&1; then
+      /usr/bin/plutil -replace ${q path} -dictionary -- "$work/updated.plist"
     fi
   '';
   merge =
     prefix: entries:
-    lib.concatStrings (
-      lib.mapAttrsToList (
+    lib.strings.concatStrings (
+      lib.attrsets.mapAttrsToList (
         name: value:
         let
           path = "${prefix}.${keyPath name}";
         in
-        if lib.isAttrs value then
+        if lib.attrsets.isAttrs value then
           dictionary path + merge path value
         else
           ''
-            /usr/bin/plutil -replace ${q path} -xml ${q (xml value)} "$work/updated.plist"
+            /usr/bin/plutil -replace ${q path} -xml ${q (xml value)} -- "$work/updated.plist"
           ''
       ) entries
     );
@@ -29,20 +30,22 @@ let
     let
       path = keyPath key;
     in
-    "/bin/bash -euc "
+    # ShellCheck misreads apostrophes inside the quoted script
+    "# shellcheck disable=SC1003\n/bin/bash -euc "
     + q ''
       work=$(/usr/bin/mktemp -d)
-      trap '/bin/rm -rf "$work"' EXIT
-      /usr/bin/plutil -create xml1 "$work/updated.plist"
+      trap '/bin/rm -rf -- "$work"' EXIT
+      /usr/bin/plutil -create xml1 -- "$work/updated.plist"
       # Import only the changed key so unrelated preferences are preserved
-      if /usr/bin/defaults export ${q domain} "$work/exported.plist" 2>/dev/null; then
-        if [ "$(/usr/bin/plutil -type ${q path} "$work/exported.plist" 2>/dev/null)" = ${kind} ]; then
-          stored=$(/usr/bin/plutil -extract ${q path} xml1 -o - "$work/exported.plist")
-          /usr/bin/plutil -replace ${q path} -xml "$stored" "$work/updated.plist"
-        fi
+      # A missing domain exports an empty dictionary. Other errors must
+      # stop the edit before it can replace existing entries
+      /usr/bin/defaults export ${q (checkDomain domain)} "$work/exported.plist"
+      if /usr/bin/plutil -type ${q path} -expect ${kind} -- "$work/exported.plist" >/dev/null 2>&1; then
+        stored=$(/usr/bin/plutil -extract ${q path} xml1 -o - -- "$work/exported.plist")
+        /usr/bin/plutil -replace ${q path} -xml "$stored" -- "$work/updated.plist"
       fi
       ${edits path}
-      /usr/bin/defaults import ${q domain} "$work/updated.plist"
+      /usr/bin/defaults import ${q (checkDomain domain)} "$work/updated.plist"
     '';
 in
 {
@@ -121,26 +124,26 @@ in
   setMembers =
     domain: key: members:
     update "array" domain key (path: ''
-      if [ "$(/usr/bin/plutil -type ${q path} "$work/updated.plist" 2>/dev/null)" != array ]; then
-        /usr/bin/plutil -replace ${q path} -array "$work/updated.plist"
+      if ! /usr/bin/plutil -type ${q path} -expect array -- "$work/updated.plist" >/dev/null 2>&1; then
+        /usr/bin/plutil -replace ${q path} -array -- "$work/updated.plist"
       fi
       # Validate stored members before editing the array
-      count=$(/usr/bin/plutil -extract ${q path} raw -expect array -o - "$work/updated.plist")
+      count=$(/usr/bin/plutil -extract ${q path} raw -expect array -o - -- "$work/updated.plist")
       for ((at = 0; at < count; at++)); do
-        /usr/bin/plutil -type ${q path}."$at" -expect string "$work/updated.plist" >/dev/null
+        /usr/bin/plutil -type ${q path}."$at" -expect string -- "$work/updated.plist" >/dev/null
       done
-      ${lib.concatStrings (
-        lib.mapAttrsToList (item: enabled: ''
-          count=$(/usr/bin/plutil -extract ${q path} raw -expect array -o - "$work/updated.plist")
+      ${lib.strings.concatStrings (
+        lib.attrsets.mapAttrsToList (item: enabled: ''
+          count=$(/usr/bin/plutil -extract ${q path} raw -expect array -o - -- "$work/updated.plist")
           found=false
           # Delete from the end so duplicate members cannot survive removal
           for ((at = count - 1; at >= 0; at--)); do
             # A sentinel preserves trailing newlines in stored string values
-            stored=$(/usr/bin/plutil -extract ${q path}."$at" raw -expect string -n -o - "$work/updated.plist" && printf .)
+            stored=$(/usr/bin/plutil -extract ${q path}."$at" raw -expect string -n -o - -- "$work/updated.plist" && printf .)
             if [ "$stored" = ${q (item + ".")} ]; then
               found=true
               ${
-                if enabled then "break" else ''/usr/bin/plutil -remove ${q path}."$at" "$work/updated.plist"''
+                if enabled then "break" else ''/usr/bin/plutil -remove ${q path}."$at" -- "$work/updated.plist"''
               }
             fi
           done
@@ -148,7 +151,7 @@ in
             if enabled then
               ''
                 if ! "$found"; then
-                  /usr/bin/plutil -insert ${q path} -string ${q item} -append "$work/updated.plist"
+                  /usr/bin/plutil -insert ${q path} -string ${q item} -append -- "$work/updated.plist"
                 fi
               ''
             else

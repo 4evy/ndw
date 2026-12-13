@@ -78,7 +78,7 @@ let
       core
       ;
   };
-  live = import ./live/live.nix { inherit lib settingsScripts; };
+  live = import ./live { inherit lib settingsScripts; };
   render = import ./render.nix { inherit lib live; };
   module = import ./module.nix {
     inherit lib render;

@@ -1,4 +1,4 @@
-{ lib, settingsLib, ... }:
+{ settingsLib, ... }:
 let
   page = (settingsLib.systemPage "General" "com.apple.settings.general").navigate "Date & Time" open;
   inherit (page) setting toggle;
@@ -16,12 +16,7 @@ let
 
   open = [ "com.apple.systempreferences.general.dateAndTime" ];
 
-  # systemsetup logs internal errors even when the change goes through,
-  # so only its exit status is reported
-  systemsetup =
-    args:
-    "/usr/sbin/systemsetup ${args} >/dev/null 2>&1 || echo ${lib.escapeShellArg "darwin.settings: failed: systemsetup ${args}"} >&2";
-  onOff = enabled: if enabled then "on" else "off";
+  inherit (settingsLib.live) systemsetup;
   option = name: "applications.systemSettings.general.dateAndTime.${name}";
 in
 {
@@ -42,20 +37,20 @@ in
   setTimeAndDateAutomatically = toggle {
     ui = "Set time and date automatically";
     storage = system "com.apple.timed" "TMAutomaticTimeOnlyEnabled";
-    apply = enabled: systemsetup "-setusingnetworktime ${onOff enabled}";
+    apply = systemsetup "usingnetworktime";
   };
 
   source = setting {
     ui = "Source";
-    description = "The network time server, e.g. \"time.apple.com\".";
+    description = "Network time server hostname.";
     storage = file "/etc/ntp.conf";
     value = text;
-    apply = server: systemsetup "-setnetworktimeserver ${lib.escapeShellArg server}";
+    apply = systemsetup "networktimeserver";
     reads.command = "/usr/bin/awk '/^server / { print $2; exit }' /etc/ntp.conf";
     relations = [
       (onlyWhen (option "setTimeAndDateAutomatically") (
         enabled: enabled
-      ) "the time is only fetched from a server when it's set automatically")
+      ) "network time requires automatic date and time")
     ];
   };
 
@@ -66,15 +61,15 @@ in
 
   timeZone = setting {
     ui = "Time zone";
-    description = "A time zone from `systemsetup -listtimezones`, e.g. \"Europe/Amsterdam\".";
+    description = "Time zone from `systemsetup -listtimezones`.";
     storage = file "/etc/localtime";
     value = text;
-    apply = zone: systemsetup "-settimezone ${lib.escapeShellArg zone}";
+    apply = systemsetup "timezone";
     reads.command = "/usr/bin/readlink /etc/localtime | /usr/bin/sed 's|.*/zoneinfo/||'";
     relations = [
       (onlyWhen (option "setTimeZoneAutomaticallyUsingYourCurrentLocation") (
         enabled: !enabled
-      ) "the location decides the time zone while it's set automatically")
+      ) "automatic time zones follow your location")
     ];
   };
 }

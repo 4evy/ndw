@@ -23,7 +23,7 @@ writeShellApplication {
   };
   text =
     functions.equal
-    + functions.home
+    + import ../users/home.nix
     + ''
       user=${lib.strings.escapeShellArg user}
       uid=$(id --user)
@@ -58,14 +58,14 @@ writeShellApplication {
           fi
         done < <(jq --raw-output0 'to_entries[] | .key, .value' <<< "$environment")
         if [[ $changed == true ]]; then
-          /usr/bin/killall -qu "$user" Dock || true
+          /usr/bin/killall -q -u "$user" -- Dock || true
         fi
         jobs=$(jq --compact-output --arg user "$user" '
           [.[] | select(.kind == "agents" and .user == $user and .domain == "user")]
         ' "$system/launchd/jobs.json")
         home=
         if [[ $jobs != '[]' ]]; then
-          home=$(launchd_home "$user")
+          home=$(users_home "$user")
         fi
         missing=false
         while IFS= read -r -d "" label && IFS= read -r -d "" source; do

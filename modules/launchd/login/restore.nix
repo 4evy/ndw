@@ -12,7 +12,7 @@
 let
   q = lib.strings.escapeShellArg;
   agents = lib.lists.filter (
-    item: item.kind == "agents" && item.user == user && item.domain == "user"
+    item: item.kind == "agents" && item.user == user && item.domain == "user" && !item.disabled
   ) jobs;
 in
 writeShellApplication {
@@ -40,13 +40,13 @@ writeShellApplication {
       fi
     '') environment}
     if [[ $changed == true ]]; then
-      /usr/bin/killall -qu "$user" Dock || true
+      /usr/bin/killall -q -u "$user" -- Dock || true
     fi
   ''
   + lib.strings.optionalString (agents != [ ]) ''
     ${functions.equal}
-    ${functions.home}
-    home=$(launchd_home "$user")
+    ${import ../users/home.nix}
+    home=$(users_home "$user")
     missing=false
     ${lib.strings.concatMapStringsSep "\n" (item: ''
       target="$home"/${q "Library/LaunchAgents/${item.label}.plist"}

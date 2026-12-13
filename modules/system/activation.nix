@@ -10,23 +10,23 @@ let
   entries = lib.attrsets.mapAttrsToList (name: step: step // { inherit name; }) cfg.steps;
   missing = lib.lists.concatMap (
     step:
-    map (dependency: "${step.name} -> ${dependency}") (
-      lib.lists.filter (dependency: !builtins.hasAttr dependency cfg.steps) step.deps
+    lib.lists.map (dependency: "${step.name} -> ${dependency}") (
+      lib.lists.filter (dependency: !lib.attrsets.hasAttr dependency cfg.steps) step.deps
     )
   ) entries;
-  self = map (step: step.name) (lib.lists.filter (step: builtins.elem step.name step.deps) entries);
-  sorted = lib.lists.toposort (a: b: builtins.elem a.name b.deps) entries;
+  self = lib.lists.map (step: step.name) (
+    lib.lists.filter (step: lib.lists.elem step.name step.deps) entries
+  );
+  sorted = lib.lists.toposort (a: b: lib.lists.elem a.name b.deps) entries;
   ordered =
     if missing != [ ] then
       throw "Unknown activation dependencies: ${lib.strings.concatStringsSep ", " missing}"
     else if self != [ ] then
       throw "Activation steps depend on themselves: ${lib.strings.concatStringsSep ", " self}"
-    else if sorted ? result then
-      sorted.result
     else
-      throw "Activation dependency cycle: ${
+      sorted.result or (throw "Activation dependency cycle: ${
         lib.strings.concatMapStringsSep " -> " (step: step.name) sorted.cycle
-      }";
+      }");
   bootSteps = lib.lists.filter (step: step.on.boot) ordered;
   render =
     field: phase: steps:
@@ -34,15 +34,17 @@ let
       activation_stage=${lib.strings.escapeShellArg "${phase} step ${step.name}"}
       ${step.${field}}
     '') (lib.lists.filter (step: step.${field} != "") steps);
+  history = import ./activation/history.nix { inherit lib; };
   preflight = steps: ''
     activation_stage='loading activation functions'
     ${lib.strings.concatMapStringsSep "\n" (step: step.functions) steps}
+    ${history.render steps}
     ${render "checks" "checking" steps}
   '';
   legacyHooks = config.system.activationScripts;
   paths = import ./activation/paths.nix;
   runner =
-    builtins.replaceStrings
+    lib.strings.replaceStrings
       [ "# @boot-preflight@" "# @preflight@" "# @prepare@" "# @boot-apply@" "# @apply@" ]
       [
         (preflight bootSteps)
@@ -63,7 +65,7 @@ let
           + render "text" "applying" ordered
         )
       ]
-      (builtins.readFile ./activation/activate.sh);
+      (lib.trivial.readFile ./activation/activate.sh);
 in
 {
   imports = [
@@ -74,66 +76,50 @@ in
     )
   ];
   options.system.activationScripts = {
-    preActivation.text = mkDefaultOption lib.types.lines "" ''
-      Legacy root activation hook. Runs after ndw's preflight and before
-      normal activation steps, never during a check or boot restore.
-    '';
-    users.text = mkDefaultOption lib.types.lines "" ''
-      Legacy root activation hook. Runs after account setup and before
-      application installation, never during a check or boot restore.
-    '';
-    applications.text = mkDefaultOption lib.types.lines "" ''
-      Legacy root activation hook. Runs after application installation and
-      before loading launchd jobs, never during a check or boot restore.
-    '';
+    preActivation.text =
+      mkDefaultOption lib.types.lines ""
+        "Legacy root hook between preflight checks and activation steps.";
+    users.text =
+      mkDefaultOption lib.types.lines ""
+        "Legacy root hook between account creation and app installation.";
+    applications.text =
+      mkDefaultOption lib.types.lines ""
+        "Legacy root hook between app installation and launchd job loading.";
   };
   options.system.activation = {
     runtimeInputs =
       mkDefaultOption (lib.types.listOf lib.types.package) [ ]
-        "Packages available to activation functions, checks, and commands.";
-    functions = mkDefaultOption lib.types.lines "" "Shell functions used by checks and activation.";
-    checks = mkDefaultOption lib.types.lines "" "Read-only checks run before activation.";
+        "Packages to add to the activation shell’s `PATH`.";
+    functions =
+      mkDefaultOption lib.types.lines ""
+        "Shell functions available during checks and activation.";
+    checks = mkDefaultOption lib.types.lines "" "Read-only checks to run before activation.";
     content =
       mkDefaultOption lib.types.lines ""
-        "Custom activation commands run after the core steps. Fragments can use lib.modules.mkOrder.";
-    steps =
-      mkDefaultOption
-        (lib.types.attrsOf (
-          lib.types.submodule {
-            options = {
-              on.boot = mkDefaultOption lib.types.bool false ''
-                Run this step when restoring the successful system at boot.
-                Its dependencies must also run at boot. Boot restoration does
-                not commit a generation or clear failed activation attempts.
-              '';
-              runtimeInputs =
-                mkDefaultOption (lib.types.listOf lib.types.package) [ ]
-                  "Packages required by this step's functions, checks, and commands.";
-              deps = mkDefaultOption (lib.types.listOf lib.types.str) [ ] "Steps that must run before this step.";
-              functions = mkDefaultOption lib.types.lines "" "Shell functions used by this step.";
-              checks = mkDefaultOption lib.types.lines "" "Read-only checks run before activation.";
-              prepare = mkDefaultOption lib.types.lines "" ''
-                Permission probes run after read-only checks and before any
-                activation commands. Skipped by --check and boot restoration.
-                Probes run in a subshell and must preserve existing system
-                configuration.
-              '';
-              text = mkDefaultOption lib.types.lines "" "Commands that realize this activation step.";
-            };
-          }
-        ))
-        { }
-        ''
-          Named activation steps ordered by dependencies. All functions and
-          read-only checks run before any step's activation commands.
-          Permission probes run between read-only checks and activation.
-          Custom steps can depend on run, files, launchd, or extra.
-          Activation commands must be idempotent so a failed switch can be
-          retried. Use a subshell for steps that exit early.
-        '';
+        "Commands to run after the core steps, ordered with `lib.modules.mkOrder`.";
+    steps = mkDefaultOption (lib.types.attrsOf (
+      lib.types.submodule {
+        options = {
+          history = history.option;
+          on.boot =
+            mkDefaultOption lib.types.bool false
+              "Replay this step and its boot-enabled dependencies during boot recovery.";
+          runtimeInputs =
+            mkDefaultOption (lib.types.listOf lib.types.package) [ ]
+              "Packages this step needs for checks and activation.";
+          deps = mkDefaultOption (lib.types.listOf lib.types.str) [ ] "Names of steps that must run first.";
+          functions = mkDefaultOption lib.types.lines "" "Shell functions this step defines.";
+          checks = mkDefaultOption lib.types.lines "" "Read-only checks to run before activation.";
+          prepare =
+            mkDefaultOption lib.types.lines ""
+              "Nondestructive permission probes to run only during a switch.";
+          text = mkDefaultOption lib.types.lines "" "Commands to apply this step safely on repeated runs.";
+        };
+      }
+    )) { } "Named activation steps to run in dependency order.";
   };
   config = {
-    assertions = map (step: {
+    assertions = lib.lists.map (step: {
       assertion = lib.lists.all (dependency: cfg.steps.${dependency}.on.boot) step.deps;
       message = "Boot activation step ${step.name} depends on a step that does not run at boot";
     }) bootSteps;
@@ -188,7 +174,7 @@ in
             activation_nix_path=${lib.darwin.shell.doubleQuote (lib.strings.makeBinPath config.environment.profiles)}
           ''
           + lib.trivial.readFile ./activation/profile.sh
-          + builtins.readFile ./activation/recovery.sh
+          + lib.trivial.readFile ./activation/recovery.sh
           + runner;
       }).overrideAttrs
         (previous: {

@@ -13,7 +13,7 @@ in
     checks = ''
       macos_version=$(/usr/bin/sw_vers -productVersion)
       ${failIf ''[[ ! $macos_version =~ ^[0-9]+(\.[0-9]+)*$ ]] || (( ''${macos_version%%.*} < 27 ))'' "activation requires macOS 27 or newer"}
-      ${failIf "[[ $(/usr/sbin/sysctl -n hw.optional.arm64) != 1 ]]" "activation requires Apple Silicon"}
+      ${failIf "[[ $(/usr/sbin/sysctl -n hw.optional.arm64) != 1 ]]" "activation requires Apple silicon"}
       ${failIf "[[ ( -e /etc/synthetic.conf || -L /etc/synthetic.conf ) && ! -f /etc/synthetic.conf ]]" "/etc/synthetic.conf must be a regular file"}
       ${failIf "[[ ( -e /run || -L /run ) && ( ! -L /run || $(readlink --canonicalize -- /run) != /private/var/run ) ]]" "existing /run must resolve to /private/var/run"}
       run_configured=false
@@ -50,7 +50,7 @@ in
         mkdir --parents -- /etc/synthetic.d
         install --mode=644 --no-target-directory -- ${pkgs.writeText "darwin-synthetic.conf" "run\tprivate/var/run\n"} /etc/synthetic.d/darwin.conf
       fi
-      ${failIf "[[ ! -L /run ]] && ! /System/Library/Filesystems/apfs.fs/Contents/Resources/apfs.util -t" "could not synthesize /run, a reboot may be required"}
+      ${failIf "[[ ! -L /run ]] && ! /System/Library/Filesystems/apfs.fs/Contents/Resources/apfs.util -t" "try restarting this Mac to create /run"}
       ${failIf "[[ ! -L /run || $(readlink --canonicalize -- /run) != /private/var/run ]]" "/run must resolve to /private/var/run"}
     '';
   };

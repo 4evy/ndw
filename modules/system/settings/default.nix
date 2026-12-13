@@ -22,7 +22,7 @@ let
   system = build "system";
   script =
     scope: generated:
-    lib.getExe (
+    lib.meta.getExe (
       pkgs.writeShellApplication {
         name = "darwin-${scope}-settings";
         text = generated.script;
@@ -30,68 +30,73 @@ let
         excludeShellChecks = [ "SC2016" ];
       }
     );
-  owned = lib.filter (leaf: lib.attrByPath leaf.path null cfg != null) (
+  owned = lib.lists.filter (leaf: lib.attrsets.attrByPath leaf.path null cfg != null) (
     settings.module.settingsIn catalog
   );
   defaultsDomains = lib.darwin.defaults.domains config.system.defaults;
   normalize =
     domain:
     if
-      lib.elem domain [
+      lib.lists.elem domain [
         "NSGlobalDomain"
         ".GlobalPreferences"
         "-g"
+        "-globalDomain"
       ]
     then
       "-g"
     else
-      lib.removeSuffix ".plist" (lib.removePrefix "/Library/Preferences/" domain);
-  explicitKeys = lib.concatLists (
-    lib.mapAttrsToList (
+      lib.strings.removeSuffix ".plist" (lib.strings.removePrefix "/Library/Preferences/" domain);
+  explicitKeys = lib.lists.concatLists (
+    lib.attrsets.mapAttrsToList (
       scope: domains:
-      lib.concatLists (
-        lib.mapAttrsToList (
+      lib.lists.concatLists (
+        lib.attrsets.mapAttrsToList (
           domain: values:
-          map (name: {
+          lib.lists.map (name: {
             inherit name;
             scope = if scope == "userByHost" then "user" else scope;
             domain = normalize domain;
-          }) (lib.attrNames (lib.filterAttrs (_: value: value != null) values))
+          }) (lib.attrsets.attrNames (lib.attrsets.filterAttrs (_: value: value != null) values))
         ) domains
       )
     ) defaultsDomains
   );
   conflictsWithDefaults =
     key:
-    lib.any (
+    lib.lists.any (
       explicit:
       explicit.scope == key.scope
       && explicit.domain == normalize key.domain
       && (key.name == null || explicit.name == key.name)
     ) explicitKeys;
-  conflicts = lib.filter (leaf: lib.any conflictsWithDefaults (lib.attrValues leaf.entry.keys)) owned;
-  plannedConflicts = lib.filter (step: step ? key && conflictsWithDefaults step.key) (
+  conflicts = lib.lists.filter (
+    leaf: lib.lists.any conflictsWithDefaults (lib.attrsets.attrValues leaf.entry.keys)
+  ) owned;
+  plannedConflicts = lib.lists.filter (step: step ? key && conflictsWithDefaults step.key) (
     user.plan ++ system.plan
   );
-  conflictingSettings = lib.unique (
-    map (leaf: lib.concatStringsSep "." leaf.path) conflicts
-    ++ map (step: step.setting) plannedConflicts
+  conflictingSettings = lib.lists.unique (
+    lib.lists.map (leaf: lib.strings.concatStringsSep "." leaf.path) conflicts
+    ++ lib.lists.map (step: step.setting) plannedConflicts
   );
   firewall = cfg.applications.systemSettings.network.firewall;
   firewallOptions = firewall.options;
   existingFirewall = config.networking.applicationFirewall;
   firewallConflicts =
-    lib.filterAttrs (name: value: value != null && existingFirewall.${name} != null)
+    lib.attrsets.filterAttrs (name: value: value != null && existingFirewall.${name} != null)
       {
         enable = firewall.firewall;
         blockAllIncoming = firewallOptions.blockAllIncomingConnections;
         allowSigned = firewallOptions.automaticallyAllowBuiltInSoftwareToReceiveIncomingConnections;
         allowSignedApp =
           firewallOptions.automaticallyAllowDownloadedSignedSoftwareToReceiveIncomingConnections;
-        enableStealthMode = firewallOptions.enableStealthMode;
+        inherit (firewallOptions) enableStealthMode;
       };
-  snapshots = lib.unique (
-    map (step: step.file) (lib.filter (step: step.op == "restore") (user.plan ++ system.plan))
+  snapshots = lib.lists.unique (
+    lib.lists.map (step: step.file) (
+      lib.lists.filter (step: step.op == "restore") (user.plan ++ system.plan)
+    )
   );
 in
 {
@@ -101,14 +106,10 @@ in
       scope = null;
     }
     // {
-      ignoreWarnings = lib.mkOption {
+      ignoreWarnings = lib.options.mkOption {
         type = lib.types.listOf lib.types.str;
         default = [ ];
-        description = ''
-          Setting paths or relations whose dependency warnings should be
-          suppressed. For example, use "applications.systemSettings.appearance.textHighlightColor"
-          when its accent color is deliberately unmanaged
-        '';
+        description = "Setting paths or relations to exclude from dependency warnings.";
       };
     };
 
@@ -123,11 +124,17 @@ in
         }
         {
           assertion = conflicts == [ ] && plannedConflicts == [ ];
-          message = "Use either system.settings or system.defaults for each preference. Overlapping settings: ${lib.concatStringsSep ", " conflictingSettings}";
+          message = "Choose either system.settings or system.defaults for ${lib.strings.concatStringsSep ", " conflictingSettings}";
         }
         {
           assertion = firewallConflicts == { };
           message = "Use either system.settings or networking.applicationFirewall for each firewall setting";
+        }
+        {
+          assertion =
+            config.networking.wakeOnLan.enable == null
+            || cfg.applications.systemSettings.battery.options.wakeForNetworkAccess == null;
+          message = "Configure wake for network access through either networking.wakeOnLan or system.settings";
         }
       ];
     warnings = user.warnings ++ system.warnings;
@@ -135,15 +142,15 @@ in
       settings = {
         deps = [ "defaults" ];
         checks = lib.darwin.shell.commandLines (
-          map (file: [
+          lib.lists.map (file: [
             "/usr/bin/plutil"
             "-lint"
             "--"
             file
           ]) snapshots
         );
-        text = lib.optionalString (system.script != "") (
-          lib.escapeShellArgs [
+        text = lib.strings.optionalString (system.script != "") (
+          lib.strings.escapeShellArgs [
             (script "system" system)
           ]
         );
@@ -153,7 +160,7 @@ in
           "settings"
           "userDefaults"
         ];
-        text = lib.optionalString (primaryUser != null && user.script != "") (
+        text = lib.strings.optionalString (primaryUser != null && user.script != "") (
           asUser primaryUser [
             (script "user" user)
           ]

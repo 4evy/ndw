@@ -1,4 +1,3 @@
-{ }:
 # Plans stay plain data because the docs, optionIndex and the tools read them
 {
   /**
@@ -187,10 +186,10 @@
   };
 
   /**
-    Describe replacement of a whole preference domain from a plist file
+    Describe restoration of a preference key or domain from a plist file
 
-    The renderer deletes the destination domain before importing the file. The
-    storage key's name does not limit the imported contents
+    A null key name replaces the whole domain. For a named key, an empty
+    dictionary removes the key and other preferences remain unchanged
 
     Return plain data without executing a command
 

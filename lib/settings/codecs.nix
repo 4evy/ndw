@@ -1,24 +1,22 @@
-{
-  lib,
-  ops,
-  shortcuts,
-}:
+{ lib, finalAttrs }:
 let
+  inherit (finalAttrs) ops shortcuts;
+
   single =
     keys:
-    if keys ? value && lib.length (lib.attrNames keys) == 1 then
+    if keys ? value && lib.lists.length (lib.attrsets.attrNames keys) == 1 then
       keys.value
     else
       throw "this value type needs a single storage key, not a record";
 
-  isAbsent = value: lib.isAttrs value && value._type or null == "absent";
+  isAbsent = value: lib.attrsets.isAttrs value && value._type or null == "absent";
 
   writeOrDelete = key: value: if isAbsent value then ops.delete key else ops.write key value;
 
   writeStored =
     keys: stored:
-    if lib.isAttrs stored && !(isAbsent stored) then
-      lib.mapAttrsToList (name: value: writeOrDelete keys.${name} value) stored
+    if lib.attrsets.isAttrs stored && !(isAbsent stored) then
+      lib.attrsets.mapAttrsToList (name: value: writeOrDelete keys.${name} value) stored
     else
       [ (writeOrDelete (single keys) stored) ];
 
@@ -28,16 +26,16 @@ let
       let
         stored = codec.table.${value};
       in
-      if lib.isAttrs stored && stored ? value then stored.value else stored
+      if lib.attrsets.isAttrs stored && stored ? value then stored.value else stored
     else
       value;
 
   switchesType =
     names:
     lib.types.submodule {
-      options = lib.mapAttrs (
+      options = lib.attrsets.mapAttrs (
         _: _:
-        lib.mkOption {
+        lib.options.mkOption {
           type = lib.types.nullOr lib.types.bool;
           default = null;
         }
@@ -46,15 +44,19 @@ let
 
   setSwitches =
     names: value:
-    lib.filterAttrs (_: v: v != null) (lib.mapAttrs (name: _: value.${name} or null) names);
+    lib.attrsets.filterAttrs (_: v: v != null) (
+      lib.attrsets.mapAttrs (name: _: value.${name} or null) names
+    );
 
-  bitSum = lib.foldl' builtins.bitOr 0;
+  bitSum = lib.lists.foldl' lib.trivial.bitOr 0;
 
   writeSingle = keys: value: [ (ops.write (single keys) value) ];
 
-  readSingle = keys: get: if lib.attrNames keys == [ "value" ] then get keys.value else null;
+  readSingle = keys: get: if lib.attrsets.attrNames keys == [ "value" ] then get keys.value else null;
 
-  withoutDecode = codec: removeAttrs codec [ "decode" ];
+  withoutDecode = codec: lib.attrsets.removeAttrs codec [ "decode" ];
+in
+{
   /**
     Represent deletion in an explicit stored-value mapping
 
@@ -152,7 +154,7 @@ let
   /**
     Replace a codec's encoding with an explicit stored-value table
 
-    Index the table with `builtins.toJSON value`. A dictionary is interpreted as
+    Index the table with `lib.strings.toJSON value`. A dictionary represents
     a named storage-key record. Wrap a dictionary in `{ value = ...; }` to store
     it in a single key. `absent` deletes the corresponding key. Remove the
     inherited decoder because it no longer describes this mapping
@@ -185,7 +187,7 @@ let
     stored: codec:
     withoutDecode codec
     // {
-      encode = keys: value: writeStored keys stored.${builtins.toJSON value};
+      encode = keys: value: writeStored keys stored.${lib.strings.toJSON value};
     };
 
   /**
@@ -220,10 +222,10 @@ let
   */
   boolAs =
     on: off:
-    storedAs {
+    finalAttrs.storedAs {
       true = on;
       false = off;
-    } bool;
+    } finalAttrs.bool;
 
   /**
     Apply a single-key codec to every key in a storage record
@@ -256,7 +258,8 @@ let
     withoutDecode codec
     // {
       encode =
-        keys: value: lib.concatMap (key: codec.encode { value = key; } value) (lib.attrValues keys);
+        keys: value:
+        lib.lists.concatMap (key: codec.encode { value = key; } value) (lib.attrsets.attrValues keys);
     };
 
   /**
@@ -278,7 +281,7 @@ let
 
     :::
   */
-  integerBool = boolAs 1 0;
+  integerBool = finalAttrs.boolAs 1 0;
 
   /**
     Encode one boolean through a different codec for each named key
@@ -309,12 +312,12 @@ let
   */
   boolKeys =
     codecs:
-    bool
+    finalAttrs.bool
     // {
       encode =
         keys: value:
-        lib.concatLists (
-          lib.mapAttrsToList (name: codec: codec.encode { value = keys.${name}; } value) codecs
+        lib.lists.concatLists (
+          lib.attrsets.mapAttrsToList (name: codec: codec.encode { value = keys.${name}; } value) codecs
         );
     };
 
@@ -417,7 +420,7 @@ let
     choices = [ ];
     examples = [ [ "…" ] ];
     encode = writeSingle;
-    fromName = builtins.fromJSON;
+    fromName = lib.strings.fromJSON;
   };
 
   /**
@@ -465,7 +468,7 @@ let
       unit ? null,
     }:
     let
-      float = stored == "float" || lib.isFloat min || lib.isFloat max;
+      float = stored == "float" || lib.trivial.isFloat min || lib.trivial.isFloat max;
     in
     {
       kind = "number";
@@ -474,8 +477,14 @@ let
         let
           value = readSingle keys get;
         in
-        if !float && lib.isFloat value && value >= min && value <= max && value == builtins.floor value then
-          builtins.floor value
+        if
+          !float
+          && lib.trivial.isFloat value
+          && value >= min
+          && value <= max
+          && value == lib.trivial.floor value
+        then
+          lib.trivial.floor value
         else
           value;
       inherit min max unit;
@@ -491,7 +500,7 @@ let
           key = single keys;
         in
         [ (ops.write (if stored != null then key // { type = stored; } else key) value) ];
-      fromName = builtins.fromJSON;
+      fromName = lib.strings.fromJSON;
     };
 
   /**
@@ -523,7 +532,7 @@ let
 
     :::
   */
-  numberBetween = min: max: number { inherit min max; };
+  numberBetween = min: max: finalAttrs.number { inherit min max; };
 
   /**
     Map option labels to stored values or named storage-key records
@@ -553,15 +562,17 @@ let
 
     :::
   */
-  enum = table: {
-    kind = "enum";
-    inherit table;
-    type = lib.types.enum (lib.attrNames table);
-    choices = lib.attrNames table;
-    examples = lib.attrNames table;
-    encode = keys: label: writeStored keys table.${label};
-    fromName = name: name;
-  };
+  enum =
+    table:
+    lib.fixedPoints.fix (codec: {
+      kind = "enum";
+      inherit table;
+      type = lib.types.enum codec.choices;
+      choices = lib.attrsets.attrNames table;
+      examples = codec.choices;
+      encode = keys: label: writeStored keys table.${label};
+      fromName = name: name;
+    });
 
   /**
     Map option labels to dictionaries stored in a single preference key
@@ -589,7 +600,7 @@ let
 
     :::
   */
-  enumDict = table: enum (lib.mapAttrs (_: value: { inherit value; }) table);
+  enumDict = table: finalAttrs.enum (lib.attrsets.mapAttrs (_: value: { inherit value; }) table);
 
   /**
     Create an opaque plist color dictionary with real-valued components
@@ -635,9 +646,8 @@ let
     Restore preference domains from a directory of plist snapshots
 
     Accept a Nix path. For each named storage key, restore `<name>.plist` from
-    that directory. Restoration deletes the destination domain before importing
-    the snapshot, even if the storage metadata names an individual key. Snapshot
-    files must contain the domain contents that should remain
+    that directory. Named keys restore only that preference. An empty dictionary
+    represents a missing key. Whole-domain snapshots replace the entire domain
 
     # Type
 
@@ -661,7 +671,8 @@ let
     choices = [ ];
     examples = [ "/path/to/snapshot" ];
     encode =
-      keys: directory: lib.mapAttrsToList (name: key: ops.restore key "${directory}/${name}.plist") keys;
+      keys: directory:
+      lib.attrsets.mapAttrsToList (name: key: ops.restore key "${directory}/${name}.plist") keys;
     fromName = name: name;
   };
 
@@ -700,26 +711,29 @@ let
       let
         stored = readSingle keys get;
       in
-      if lib.isAttrs stored then
-        lib.mapAttrs (_: entry: stored.${entry} != false && stored.${entry} != 0) (
-          lib.filterAttrs (
-            _: entry: stored ? ${entry} && (lib.isBool stored.${entry} || lib.isInt stored.${entry})
+      if lib.attrsets.isAttrs stored then
+        lib.attrsets.mapAttrs (_: entry: stored.${entry} != false && stored.${entry} != 0) (
+          lib.attrsets.filterAttrs (
+            _: entry:
+            stored ? ${entry} && (lib.trivial.isBool stored.${entry} || lib.trivial.isInt stored.${entry})
           ) entries
         )
       else
         null;
     type = switchesType entries;
-    choices = lib.attrNames entries;
-    examples = [ (lib.mapAttrs (_: _: true) entries) ];
+    choices = lib.attrsets.attrNames entries;
+    examples = [ (lib.attrsets.mapAttrs (_: _: true) entries) ];
     encode =
       keys: value:
       let
         set = setSwitches entries value;
       in
-      lib.optional (set != { }) (
-        ops.mergeDict (single keys) (lib.mapAttrs' (name: on: lib.nameValuePair entries.${name} on) set)
+      lib.lists.optional (set != { }) (
+        ops.mergeDict (single keys) (
+          lib.attrsets.mapAttrs' (name: on: lib.attrsets.nameValuePair entries.${name} on) set
+        )
       );
-    fromName = builtins.fromJSON;
+    fromName = lib.strings.fromJSON;
   };
 
   /**
@@ -764,23 +778,23 @@ let
         keys: get:
         let
           stored = readSingle keys get;
-          listed = if lib.isList stored then stored else [ ];
+          listed = if lib.lists.isList stored then stored else [ ];
         in
-        lib.mapAttrs (_: item: lib.elem item listed == listedWhen) items;
+        lib.attrsets.mapAttrs (_: item: lib.lists.elem item listed == listedWhen) items;
       type = switchesType items;
-      choices = lib.attrNames items;
-      examples = [ (lib.mapAttrs (_: _: true) items) ];
+      choices = lib.attrsets.attrNames items;
+      examples = [ (lib.attrsets.mapAttrs (_: _: true) items) ];
       encode =
         keys: value:
         let
           set = setSwitches items value;
         in
-        lib.optional (set != { }) (
+        lib.lists.optional (set != { }) (
           ops.setMembers (single keys) (
-            lib.mapAttrs' (name: on: lib.nameValuePair items.${name} (on == listedWhen)) set
+            lib.attrsets.mapAttrs' (name: on: lib.attrsets.nameValuePair items.${name} (on == listedWhen)) set
           )
         );
-      fromName = builtins.fromJSON;
+      fromName = lib.strings.fromJSON;
     };
 
   /**
@@ -818,7 +832,7 @@ let
       item,
       listedWhen ? true,
     }:
-    bool
+    finalAttrs.bool
     // {
       encode = keys: value: [ (ops.setMembers (single keys) { ${item} = value == listedWhen; }) ];
     };
@@ -850,7 +864,7 @@ let
 
     :::
   */
-  flags = flagsWhenAbsent 0;
+  flags = finalAttrs.flagsWhenAbsent 0;
 
   /**
     Manage selected bits with an explicit fallback for an absent key
@@ -891,19 +905,22 @@ let
         stored = readSingle keys get;
         value = if stored == null then absentValue else stored;
       in
-      if lib.isInt value then lib.mapAttrs (_: bit: builtins.bitAnd value bit != 0) bits else null;
+      if lib.trivial.isInt value then
+        lib.attrsets.mapAttrs (_: bit: lib.trivial.bitAnd value bit != 0) bits
+      else
+        null;
     type = switchesType bits;
-    choices = lib.attrNames bits;
-    examples = [ (lib.mapAttrs (_: _: true) bits) ];
+    choices = lib.attrsets.attrNames bits;
+    examples = [ (lib.attrsets.mapAttrs (_: _: true) bits) ];
     encode =
       keys: value:
       let
-        managed = lib.intersectAttrs (setSwitches bits value) bits;
-        mask = bitSum (lib.attrValues managed);
-        set = bitSum (lib.attrValues (lib.filterAttrs (name: _: value.${name}) managed));
+        managed = lib.attrsets.intersectAttrs (setSwitches bits value) bits;
+        mask = bitSum (lib.attrsets.attrValues managed);
+        set = bitSum (lib.attrsets.attrValues (lib.attrsets.filterAttrs (name: _: value.${name}) managed));
       in
-      lib.optional (mask != 0) (ops.writeFlags (single keys) mask set absentValue);
-    fromName = builtins.fromJSON;
+      lib.lists.optional (mask != 0) (ops.writeFlags (single keys) mask set absentValue);
+    fromName = lib.strings.fromJSON;
   };
 
   /**
@@ -940,15 +957,15 @@ let
       keys: get:
       let
         stored = readSingle keys get;
-        entry = if lib.isAttrs stored then stored.${toString id} or null else null;
+        entry = if lib.attrsets.isAttrs stored then stored.${lib.toString id} or null else null;
         enabled = entry.enabled or false;
         parameters = entry.value.parameters or null;
         keysShown = if parameters == null then null else shortcuts.fromHotKey parameters;
       in
-      if !lib.isAttrs entry then
+      if !lib.attrsets.isAttrs entry then
         null
       # macOS stores enabled as either CFBoolean or an integral CFNumber
-      else if !(lib.isBool enabled || lib.isInt enabled) then
+      else if !(lib.trivial.isBool enabled || lib.trivial.isInt enabled) then
         null
       else if enabled == false || enabled == 0 then
         false
@@ -964,8 +981,8 @@ let
     ];
     encode = keys: choice: [
       (ops.mergeDict (single keys) {
-        ${toString id} =
-          if lib.isBool choice then
+        ${lib.toString id} =
+          if lib.trivial.isBool choice then
             { enabled = choice; }
           else
             {
@@ -977,33 +994,6 @@ let
             };
       })
     ];
-    fromName = name: if name == "true" || name == "false" then builtins.fromJSON name else name;
+    fromName = name: if name == "true" || name == "false" then lib.strings.fromJSON name else name;
   };
-in
-{
-  inherit
-    absent
-    bool
-    inverted
-    storedAs
-    boolAs
-    eachKey
-    integerBool
-    boolKeys
-    inDict
-    text
-    strings
-    number
-    numberBetween
-    enum
-    enumDict
-    rgb
-    snapshot
-    dictSwitches
-    members
-    member
-    flags
-    flagsWhenAbsent
-    hotKey
-    ;
 }

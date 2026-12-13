@@ -5,6 +5,10 @@
 }:
 let
   conflicts = import ./conflicts.nix { inherit lib; };
+
+  inScope = scope: entry: scope == null || entry.scope == scope;
+in
+lib.fixedPoints.fix (finalAttrs: {
   /**
     Collect setting leaves from a nested catalog in attribute-name order
 
@@ -34,13 +38,11 @@ let
   */
   settingsIn =
     tree:
-    lib.filter (leaf: isSetting leaf.entry) (
-      lib.mapAttrsToListRecursiveCond (_: value: !isSetting value) (path: entry: {
+    lib.lists.filter (leaf: isSetting leaf.entry) (
+      lib.attrsets.mapAttrsToListRecursiveCond (_: value: !isSetting value) (path: entry: {
         inherit path entry;
       }) tree
     );
-
-  inScope = scope: entry: scope == null || entry.scope == scope;
 
   /**
     Replace setting leaves with their module option declarations
@@ -68,7 +70,7 @@ let
 
     ```nix
     let
-      evaluated = lib.evalModules {
+      evaluated = lib.modules.evalModules {
         modules = [
           {
             options.settings = s.module.optionTree {
@@ -90,10 +92,10 @@ let
   */
   optionTree =
     { tree, scope }:
-    lib.updateManyAttrsByPath (map (leaf: {
+    lib.attrsets.updateManyAttrsByPath (lib.lists.map (leaf: {
       inherit (leaf) path;
       update = _: leaf.entry.option;
-    }) (lib.filter (leaf: inScope scope leaf.entry) (settingsIn tree))) { };
+    }) (lib.lists.filter (leaf: inScope scope leaf.entry) (finalAttrs.settingsIn tree))) { };
 
   /**
     Build a plan, shell script, and diagnostics from configured settings
@@ -149,56 +151,60 @@ let
       ignoreWarnings ? [ ],
     }:
     let
-      get = path: lib.attrByPath path null values;
-      getDotted = path: get (lib.splitString "." path);
+      get = path: lib.attrsets.attrByPath path null values;
+      getDotted = path: get (lib.strings.splitString "." path);
 
-      managed = lib.filter (leaf: inScope scope leaf.entry && get leaf.path != null) (settingsIn tree);
+      managed = lib.lists.filter (leaf: inScope scope leaf.entry && get leaf.path != null) (
+        finalAttrs.settingsIn tree
+      );
 
       planFor =
         path: value:
         let
-          other = lib.attrByPath (lib.splitString "." path) null tree;
+          other = lib.attrsets.attrByPath (lib.strings.splitString "." path) null tree;
         in
         if isSetting other then other.plan value else throw "${path} isn't a setting";
 
-      results = lib.concatMap (
+      results = lib.lists.concatMap (
         leaf:
         let
           value = get leaf.path;
           context = {
             inherit value planFor;
-            path = lib.concatStringsSep "." leaf.path;
+            path = lib.strings.concatStringsSep "." leaf.path;
             get = getDotted;
           };
         in
-        lib.optionals (value != "unset") (lib.concatMap (relation: relation context) leaf.entry.relations)
+        lib.lists.optionals (value != "unset") (
+          lib.lists.concatMap (relation: relation context) leaf.entry.relations
+        )
       ) managed;
 
-      ofKind = kind: lib.filter (result: result.kind == kind) results;
+      ofKind = kind: lib.lists.filter (result: result.kind == kind) results;
       ignored =
         result:
-        lib.elem result.id ignoreWarnings
-        || lib.elem (lib.head (lib.splitString " -> " result.id)) ignoreWarnings;
+        lib.lists.elem result.id ignoreWarnings
+        || lib.lists.elem (lib.lists.head (lib.strings.splitString " -> " result.id)) ignoreWarnings;
 
-      tagged = setting: map (step: step // { inherit setting; });
+      tagged = setting: lib.lists.map (step: step // { inherit setting; });
       plan =
-        lib.concatMap (
-          leaf: tagged (lib.concatStringsSep "." leaf.path) (leaf.entry.plan (get leaf.path))
+        lib.lists.concatMap (
+          leaf: tagged (lib.strings.concatStringsSep "." leaf.path) (leaf.entry.plan (get leaf.path))
         ) managed
-        ++ lib.concatMap (result: tagged result.id (result.plan or [ ])) results;
+        ++ lib.lists.concatMap (result: tagged result.id (result.plan or [ ])) results;
     in
     {
       inherit plan;
       script = render.script plan;
       assertions =
         conflicts plan
-        ++ map (result: {
+        ++ lib.lists.map (result: {
           assertion = false;
           message = "darwin.settings: ${result.message}";
         }) (ofKind "assertion");
-      warnings = map (
+      warnings = lib.lists.map (
         result: "darwin.settings: ${result.message} (silence with ignoreWarnings = [ \"${result.id}\" ])"
-      ) (lib.filter (result: !(ignored result)) (ofKind "warning"));
+      ) (lib.lists.filter (result: !(ignored result)) (ofKind "warning"));
     };
 
   /**
@@ -244,10 +250,10 @@ let
       ignoreWarnings ? [ ],
     }:
     let
-      evaluated = lib.evalModules {
+      evaluated = lib.modules.evalModules {
         modules = [
           {
-            options.settings = optionTree {
+            options.settings = finalAttrs.optionTree {
               inherit tree;
               scope = null;
             };
@@ -257,7 +263,7 @@ let
       };
       buildScope =
         scope:
-        build {
+        finalAttrs.build {
           inherit tree scope ignoreWarnings;
           values = evaluated.config.settings;
         };
@@ -266,12 +272,4 @@ let
       user = buildScope "user";
       system = buildScope "system";
     };
-in
-{
-  inherit
-    settingsIn
-    optionTree
-    build
-    standalone
-    ;
-}
+})

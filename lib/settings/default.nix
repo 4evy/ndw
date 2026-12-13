@@ -62,306 +62,36 @@
   :::
 */
 { lib, settingsScripts }:
-let
-  ops = import ./ops.nix { };
-  storage = import ./storage.nix { inherit lib; };
-  shortcuts = import ./shortcuts.nix { inherit lib; };
-  codecs = import ./codecs.nix { inherit lib ops shortcuts; };
-  behaviorsLib = import ./behaviors.nix { inherit lib ops; };
-  relations = import ./relations.nix { inherit lib; };
-  core = import ./setting.nix { inherit lib ops behaviorsLib; };
-  controls = import ./controls.nix {
-    inherit
-      lib
-      codecs
-      shows
-      core
-      ;
-  };
-  live = import ./live { inherit lib settingsScripts; };
-  render = import ./render.nix { inherit lib live; };
-  module = import ./module.nix {
-    inherit lib render;
-    inherit (core) isSetting;
-  };
-  describe = import ./describe.nix { inherit lib render; };
-  shows = import ./shows.nix { inherit lib; };
-  read = import ./read.nix {
-    inherit
-      lib
-      module
-      render
-      settingsScripts
-      ;
-  };
-  result =
-    storage
-    // codecs
-    // behaviorsLib
-    // relations
-    // core
-    // controls
-    // describe
-    // {
-      inherit
-        ops
-        render
-        module
-        live
-        shortcuts
-        shows
-        read
-        ;
-      /**
-        Expose the built-in tree of setting declarations
-
-        Paths match the options below `system.settings`, without that prefix.
-        Leaves are `Setting` records. Use `module.settingsIn` to enumerate them
-
-        # Type
-
-        ```
-        catalog :: Catalog
-        ```
-
-        # Examples
-        :::{.example}
-        ## `lib.darwin.settings.catalog` usage example
-
-        ```nix
-        s.catalog.applications.finder.settings.advanced.showAllFilenameExtensions
-        ```
-
-        :::
-      */
-      catalog = import ../../modules/system/settings/catalog/catalog.nix {
-        inherit lib;
-        settingsLib = result;
-      };
-      /**
-        Describe every built-in setting for documentation and discovery
-
-        Return `describe` metadata with an additional dotted `option` path
-        relative to the catalog root. Descriptions include generated example
-        commands
-
-        # Type
-
-        ```
-        optionIndex :: [AttrSet]
-        ```
-
-        # Examples
-        :::{.example}
-        ## `lib.darwin.settings.optionIndex` usage example
-
-        ```nix
-        map (entry: entry.option) s.optionIndex
-        ```
-
-        :::
-      */
-      optionIndex = map (
-        leaf:
-        {
-          option = lib.concatStringsSep "." leaf.path;
-        }
-        // result.describe leaf.entry
-      ) (module.settingsIn result.catalog);
-      /**
-        Generate a macOS collection script using the built-in catalog
-
-        Accept the arguments of `read.collect`, with `tree` defaulting to
-        `catalog`. Return shell source without running it
-
-        # Inputs
-
-        `args`
-        : Collection arguments, optionally overriding the catalog tree
-
-        # Type
-
-        ```
-        collect :: AttrSet -> String
-        ```
-
-        # Examples
-        :::{.example}
-        ## `lib.darwin.settings.collect` usage example
-
-        ```nix
-        s.collect { only = "applications.finder."; }
-        ```
-
-        :::
-      */
-      collect = args: read.collect ({ tree = result.catalog; } // args);
-      /**
-        Interpret collected state using the built-in catalog and recorded
-        defaults
-
-        Accept the arguments of `read.current`, with `tree` defaulting to
-        `catalog` and `recorded` to the bundled macOS default values. This
-        evaluates supplied state and does not read the running machine
-
-        # Inputs
-
-        `args`
-        : Current-state arguments, usually including `collected` and `build`
-
-        # Type
-
-        ```
-        current :: AttrSet -> AttrSet
-        ```
-
-        # Examples
-        :::{.example}
-        ## `lib.darwin.settings.current` usage example
-
-        ```nix
-        s.current { collected = {}; }
-        ```
-
-        :::
-      */
-      current =
-        args:
-        read.current (
-          {
-            tree = result.catalog;
-            recorded = ../../modules/system/settings/defaults;
-          }
-          // args
-        );
-      /**
-        Validate built-in catalog values and generate user and system scripts
-
-        Throw on failed assertions and emit dependency warnings through
-        `lib.warn`. Return `{ user, system }` containing Bash source strings.
-        Values are relative to the catalog root, without the `system.settings`
-        module prefix
-
-        # Inputs
-
-        `values`
-        : Nested catalog values
-
-        # Type
-
-        ```
-        standalone :: AttrSet -> { user :: String; system :: String; }
-        ```
-
-        # Examples
-        :::{.example}
-        ## `lib.darwin.settings.standalone` usage example
-
-        ```nix
-        s.standalone { applications.finder.settings.advanced.showAllFilenameExtensions = true; }
-        ```
-
-        :::
-      */
-      standalone =
-        values:
-        let
-          built = module.standalone {
-            tree = result.catalog;
-            inherit values;
-          };
-          failed = map (assertion: assertion.message) (built.user.assertions ++ built.system.assertions);
-        in
-        if failed != [ ] then
-          throw (lib.concatStringsSep "\n" failed)
-        else
-          lib.foldr lib.warn {
-            user = built.user.script;
-            system = built.system.script;
-          } (built.user.warnings ++ built.system.warnings);
-      /**
-        Generate Bash source for one built-in catalog setting
-
-        Validate through `standalone`, then concatenate nonempty user and system
-        scripts. This does not add sudo or execute the command
-
-        # Inputs
-
-        `optionPath`
-        : Dotted path relative to the catalog root
-
-        `value`
-        : Value to configure
-
-        # Type
-
-        ```
-        commandFor :: String -> Any -> String
-        ```
-
-        # Examples
-        :::{.example}
-        ## `lib.darwin.settings.commandFor` usage example
-
-        ```nix
-        s.commandFor "applications.finder.settings.advanced.showAllFilenameExtensions" true
-        ```
-
-        :::
-      */
-      commandFor =
-        optionPath: value:
-        let
-          scripts = result.standalone (lib.setAttrByPath (lib.splitString "." optionPath) value);
-        in
-        lib.concatStringsSep "\n" (
-          lib.filter (script: script != "") [
-            scripts.user
-            scripts.system
-          ]
-        );
-      /**
-        Generate a Bash script applying built-in catalog values
-
-        Validate through `standalone`. Place user commands first, then wrap any
-        system commands in `/usr/bin/sudo /bin/bash -euc`. Run the generated
-        script as the intended user in their macOS session, using Bash with
-        failure handling
-
-        # Inputs
-
-        `values`
-        : Nested catalog values
-
-        # Type
-
-        ```
-        applyScript :: AttrSet -> String
-        ```
-
-        # Examples
-        :::{.example}
-        ## `lib.darwin.settings.applyScript` usage example
-
-        ```nix
-        s.applyScript { applications.finder.settings.advanced.showAllFilenameExtensions = true; }
-        ```
-
-        :::
-      */
-      applyScript =
-        values:
-        let
-          scripts = result.standalone values;
-        in
-        lib.concatStringsSep "\n" (
-          lib.filter (script: script != "") [
-            scripts.user
-            (lib.optionalString (
-              scripts.system != ""
-            ) "/usr/bin/sudo /bin/bash -euc ${lib.escapeShellArg scripts.system}")
-          ]
-        );
+lib.fixedPoints.fix (
+  finalAttrs:
+  import ./storage.nix { inherit lib finalAttrs; }
+  // import ./codecs.nix { inherit lib finalAttrs; }
+  // import ./behaviors.nix { inherit lib finalAttrs; }
+  // import ./relations.nix { inherit lib; }
+  // import ./setting.nix { inherit lib finalAttrs; }
+  // import ./controls.nix { inherit lib finalAttrs; }
+  // import ./describe.nix {
+    inherit lib;
+    inherit (finalAttrs) render;
+  }
+  // import ./catalog.nix { inherit lib finalAttrs; }
+  // import ./standalone.nix { inherit lib finalAttrs; }
+  // {
+    ops = import ./ops.nix;
+    shortcuts = import ./shortcuts.nix { inherit lib; };
+    shows = import ./shows.nix { inherit lib; };
+    live = import ./live { inherit lib settingsScripts; };
+    render = import ./render.nix {
+      inherit lib;
+      inherit (finalAttrs) live;
     };
-in
-result
+    module = import ./module.nix {
+      inherit lib;
+      inherit (finalAttrs) render isSetting;
+    };
+    read = import ./read.nix {
+      inherit lib settingsScripts;
+      inherit (finalAttrs) module render;
+    };
+  }
+)

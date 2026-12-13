@@ -2,12 +2,12 @@
 let
   name =
     value:
-    if lib.isAttrs value then
-      "{ ${lib.concatMapAttrsStringSep "; " (k: v: "${k} = ${builtins.toJSON v}") value}; }"
-    else if lib.isString value then
+    if lib.attrsets.isAttrs value then
+      "{ ${lib.strings.concatMapAttrsStringSep "; " (k: v: "${k} = ${lib.strings.toJSON v}") value}; }"
+    else if lib.strings.isString value then
       value
     else
-      builtins.toJSON value;
+      lib.strings.toJSON value;
 
   storageKey =
     key:
@@ -15,7 +15,7 @@ let
       inherit (key) domain byHost scope;
       key = key.name;
     }
-    // lib.optionalAttrs (key.type != null) { inherit (key) type; };
+    // lib.attrsets.optionalAttrs (key.type != null) { inherit (key) type; };
 
   /**
     Describe a setting as metadata for documentation and tools
@@ -54,15 +54,14 @@ let
     type = setting.option.type.description;
     kind = setting.codec.kind;
     choices = setting.codec.choices;
-    storage = lib.mapAttrsToList (as: key: storageKey key // { inherit as; }) setting.keys;
-    commands = lib.genAttrs' (setting.codec.examples ++ lib.optional setting.canUnset "unset") (
-      value: lib.nameValuePair (name value) (render.script (setting.plan value))
-    );
-    verify = setting.verify;
+    storage = lib.attrsets.mapAttrsToList (as: key: storageKey key // { inherit as; }) setting.keys;
+    commands = lib.attrsets.genAttrs' (
+      setting.codec.examples ++ lib.lists.optional setting.canUnset "unset"
+    ) (value: lib.attrsets.nameValuePair (name value) (render.script (setting.plan value)));
     description = setting.option.description or "";
-    example = lib.generators.toPretty { } (lib.head setting.codec.examples);
-    inherit (setting) canUnset;
-    reads = lib.mapNullable (reads: { inherit (reads) command; }) setting.reads;
+    example = lib.generators.toPretty { } (lib.lists.head setting.codec.examples);
+    inherit (setting) canUnset verify;
+    reads = lib.trivial.mapNullable (reads: { inherit (reads) command; }) setting.reads;
     range =
       if setting.codec ? min then
         {

@@ -3,11 +3,11 @@ let
   load = file: import file { inherit lib settingsLib; };
 in
 {
-  general = load ./general/general.nix;
+  general = load ./general;
   accessibility = load ./accessibility.nix;
   appearance = load ./appearance.nix;
   appleIntelligenceAndSiri = load ./intelligence.nix;
-  desktopAndDock = load ./desktop/desktop.nix;
+  desktopAndDock = load ./desktop;
   displays = load ./displays.nix;
   battery = load ./battery.nix;
   menuBar = load ./menu.nix;

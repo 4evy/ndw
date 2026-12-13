@@ -10,11 +10,11 @@ let
 
   withoutNulls =
     value:
-    if lib.isAttrs value then
-      lib.mapAttrs (_: withoutNulls) (lib.filterAttrs (_: v: v != null) value)
+    if lib.attrsets.isAttrs value then
+      lib.attrsets.mapAttrs (_: withoutNulls) (lib.attrsets.filterAttrs (_: v: v != null) value)
     else
       value;
-  show = value: builtins.toJSON (withoutNulls value);
+  show = value: lib.strings.toJSON (withoutNulls value);
 
   unmanaged =
     context: other: reason:
@@ -64,7 +64,7 @@ in
     if otherValue == null then
       [ (unmanaged context other reason) ]
     else
-      lib.optional (!(condition otherValue)) (
+      lib.lists.optional (!(condition otherValue)) (
         result "warning" context other
           "${context.path} = ${show context.value} has no effect while ${other} = ${show otherValue}: ${reason}."
           { }
@@ -116,7 +116,7 @@ in
     else if otherValue == null then
       [ (unmanaged context other reason) ]
     else
-      lib.optional (!(condition otherValue)) (
+      lib.lists.optional (!(condition otherValue)) (
         result "assertion" context other
           "${context.path} = ${show value} can't be combined with ${other} = ${show otherValue}: ${reason}."
           { }
@@ -159,7 +159,7 @@ in
     let
       otherValue = context.get other;
     in
-    lib.optional (otherValue != null && condition otherValue) (
+    lib.lists.optional (otherValue != null && condition otherValue) (
       result "assertion" context other
         "${context.path} = ${show context.value} can't be combined with ${other} = ${show otherValue}: ${reason}."
         { }
@@ -184,14 +184,14 @@ in
     ## `lib.darwin.settings.validates` usage example
 
     ```nix
-    s.validates (value: lib.optional (value < 0) "must be nonnegative")
+    s.validates (value: lib.lists.optional (value < 0) "must be nonnegative")
     ```
 
     :::
   */
   validates =
     problems: context:
-    map (problem: {
+    lib.lists.map (problem: {
       kind = "assertion";
       id = context.path;
       message = "${context.path}: ${problem}.";
@@ -244,7 +244,7 @@ in
         )
       ]
     else
-      lib.optional (current != otherValue) (
+      lib.lists.optional (current != otherValue) (
         result "assertion" context other
           "${context.path} = ${show context.value} needs ${other} = ${show otherValue}, not ${show current}: ${reason}."
           { }

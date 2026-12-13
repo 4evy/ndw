@@ -1,5 +1,5 @@
-{ lib }:
-let
+{ lib, finalAttrs }:
+{
   /**
     Describe a preference location without reading or writing it
 
@@ -86,7 +86,7 @@ let
 
     :::
   */
-  isKey = value: lib.isAttrs value && value._type or null == "storageKey";
+  isKey = value: lib.attrsets.isAttrs value && value._type or null == "storageKey";
 
   /**
     Describe a key in the current user's preference domain
@@ -115,7 +115,7 @@ let
 
     :::
   */
-  user = domain: name: mkKey { inherit domain name; };
+  user = domain: name: finalAttrs.mkKey { inherit domain name; };
 
   /**
     Describe a whole user preference domain
@@ -146,7 +146,7 @@ let
   */
   domain =
     name:
-    mkKey {
+    finalAttrs.mkKey {
       domain = name;
       name = null;
     };
@@ -175,7 +175,7 @@ let
 
     :::
   */
-  global = name: user "NSGlobalDomain" name;
+  global = finalAttrs.user "NSGlobalDomain";
 
   /**
     Describe a system preference key
@@ -209,7 +209,7 @@ let
   */
   system =
     domain: name:
-    mkKey {
+    finalAttrs.mkKey {
       inherit domain name;
       scope = "system";
     };
@@ -240,7 +240,7 @@ let
   */
   file =
     path:
-    mkKey {
+    finalAttrs.mkKey {
       domain = path;
       name = null;
       scope = "system";
@@ -304,17 +304,4 @@ let
     :::
   */
   stored = type: key: key // { inherit type; };
-in
-{
-  inherit
-    mkKey
-    isKey
-    user
-    domain
-    global
-    system
-    file
-    byHost
-    stored
-    ;
 }

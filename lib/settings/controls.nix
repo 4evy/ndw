@@ -1,10 +1,36 @@
-{
-  lib,
-  codecs,
-  shows,
-  core,
-}:
+{ lib, finalAttrs }:
 let
+  inherit (finalAttrs) shows;
+
+  # Keep verification overrides with the setting that needs them
+  verified =
+    make:
+    {
+      click ? false,
+      ...
+    }@args:
+    control: expect:
+    make (
+      lib.attrsets.removeAttrs args [ "click" ]
+      // {
+        ui = lib.lists.toList args.ui;
+        verify = lib.trivial.mapNullable (
+          spec:
+          {
+            inherit expect;
+          }
+          // lib.attrsets.optionalAttrs click {
+            operate = [
+              "click"
+              control
+            ];
+          }
+          // spec
+        ) (args.verify or { });
+      }
+    );
+in
+{
   /**
     Declare an ordinary preference through an existing setting constructor
 
@@ -87,33 +113,6 @@ let
     make: ui: storage: control:
     make { inherit ui storage control; };
 
-  # Keep verification overrides with the setting that needs them
-  verified =
-    make:
-    {
-      click ? false,
-      ...
-    }@args:
-    control: expect:
-    make (
-      removeAttrs args [ "click" ]
-      // {
-        ui = lib.toList args.ui;
-        verify = lib.mapNullable (
-          spec:
-          {
-            inherit expect;
-          }
-          // lib.optionalAttrs click {
-            operate = [
-              "click"
-              control
-            ];
-          }
-          // spec
-        ) (args.verify or { });
-      }
-    );
   /**
     Declare a boolean control with UI verification expectations
 
@@ -153,11 +152,11 @@ let
     make:
     {
       ui,
-      control ? "AXCheckBox:${lib.last (lib.toList ui)}",
-      value ? codecs.bool,
+      control ? "AXCheckBox:${lib.lists.last (lib.lists.toList ui)}",
+      value ? finalAttrs.bool,
       ...
     }@args:
-    verified make (removeAttrs args [ "control" ] // { inherit value; }) control (
+    verified make (lib.attrsets.removeAttrs args [ "control" ] // { inherit value; }) control (
       shows.checkbox control
     );
 
@@ -201,11 +200,11 @@ let
     make:
     {
       ui,
-      control ? "AXPopUpButton:${lib.last (lib.toList ui)}",
+      control ? "AXPopUpButton:${lib.lists.last (lib.lists.toList ui)}",
       choices ? args.value.choices,
       ...
     }@args:
-    verified make (removeAttrs args [
+    verified make (lib.attrsets.removeAttrs args [
       "control"
       "choices"
     ]) control (shows.choice control choices);
@@ -250,7 +249,7 @@ let
   control =
     make:
     { control, expect, ... }@args:
-    verified make (removeAttrs args [
+    verified make (lib.attrsets.removeAttrs args [
       "control"
       "expect"
     ]) control (shows.values control expect);
@@ -296,7 +295,7 @@ let
       choices ? args.value.choices,
       ...
     }@args:
-    verified make (removeAttrs args [ "choices" ]) null (shows.radio choices);
+    verified make (lib.attrsets.removeAttrs args [ "choices" ]) null (shows.radio choices);
 
   /**
     Bundle setting constructors with shared UI and verification defaults
@@ -337,7 +336,7 @@ let
 
     :::
   */
-  page = defaults: controlsFor (core.section defaults);
+  page = defaults: finalAttrs.controlsFor (finalAttrs.section defaults);
 
   /**
     Create a page rooted in System Settings
@@ -371,8 +370,8 @@ let
   */
   systemPage =
     ui: pane:
-    page {
-      ui = [ "System Settings" ] ++ lib.toList ui;
+    finalAttrs.page {
+      ui = [ "System Settings" ] ++ lib.lists.toList ui;
       verify = { inherit pane; };
     };
 
@@ -406,39 +405,21 @@ let
   */
   controlsFor =
     make:
-    let
+    lib.fixedPoints.fix (bound: {
       setting = args: make (args // { verify = args.verify or null; });
-    in
-    {
-      inherit setting;
-      preference = preference setting;
-      checkbox = checkbox (toggle make);
-      toggle = toggle make;
-      select = select make;
-      control = control make;
-      radio = radio make;
-      section = defaults: controlsFor (core.sectionWith make defaults);
+      preference = finalAttrs.preference bound.setting;
+      checkbox = finalAttrs.checkbox bound.toggle;
+      toggle = finalAttrs.toggle make;
+      select = finalAttrs.select make;
+      control = finalAttrs.control make;
+      radio = finalAttrs.radio make;
+      section = defaults: finalAttrs.controlsFor (finalAttrs.sectionWith make defaults);
       # UI labels extend the section, while open is a path from the pane root
       navigate =
         ui: open:
-        controlsFor (
-          core.sectionWith make {
-            inherit ui;
-            verify.open = lib.toList open;
-          }
-        );
-    };
-in
-{
-  inherit
-    toggle
-    select
-    control
-    radio
-    page
-    systemPage
-    controlsFor
-    preference
-    checkbox
-    ;
+        bound.section {
+          inherit ui;
+          verify.open = lib.lists.toList open;
+        };
+    });
 }

@@ -1,9 +1,5 @@
+{ lib, finalAttrs }:
 {
-  lib,
-  ops,
-  behaviorsLib,
-}:
-let
   /**
     Wrap a setting constructor with shared defaults
 
@@ -50,10 +46,10 @@ let
       defaults
       // args
       // {
-        ui = lib.toList (defaults.ui or [ ]) ++ lib.toList (args.ui or [ ]);
+        ui = lib.lists.toList (defaults.ui or [ ]) ++ lib.lists.toList (args.ui or [ ]);
       }
-      // lib.optionalAttrs (defaults ? verify || args ? verify) {
-        verify = lib.mapNullable (spec: (defaults.verify or { }) // spec) (args.verify or { });
+      // lib.attrsets.optionalAttrs (defaults ? verify || args ? verify) {
+        verify = lib.trivial.mapNullable (spec: (defaults.verify or { }) // spec) (args.verify or { });
       }
     );
 
@@ -92,7 +88,9 @@ let
 
     :::
   */
-  section = defaults: args: sectionWith setting defaults (args // { verify = args.verify or null; });
+  section =
+    defaults: args:
+    finalAttrs.sectionWith finalAttrs.setting defaults (args // { verify = args.verify or null; });
 
   /**
     Declare a typed setting with a storage plan and optional UI verification
@@ -185,25 +183,29 @@ let
     }:
     let
       keys = if storage._type or null == "storageKey" then { value = storage; } else storage;
-      scopes = lib.unique (map (key: key.scope) (lib.attrValues keys));
+      scopes = lib.lists.unique (lib.attrsets.mapAttrsToList (_: key: key.scope) keys);
       scope =
-        if lib.length scopes == 1 then
-          lib.head scopes
+        if lib.lists.length scopes == 1 then
+          lib.lists.head scopes
         else
-          throw "setting ${lib.concatStringsSep " > " (lib.toList ui)} mixes user and system storage";
+          throw "setting ${lib.strings.concatStringsSep " > " (lib.lists.toList ui)} mixes user and system storage";
 
       encode =
-        v: if canUnset && v == "unset" then map ops.delete (lib.attrValues keys) else value.encode keys v;
+        v:
+        if canUnset && v == "unset" then
+          lib.lists.map finalAttrs.ops.delete (lib.attrsets.attrValues keys)
+        else
+          value.encode keys v;
 
       # Run a command setter before restart behaviors and host-copy cleanup
       transforms =
-        lib.optional (apply != null) (behaviorsLib.appliesThrough apply)
+        lib.lists.optional (apply != null) (finalAttrs.appliesThrough apply)
         ++ behaviors
-        ++ behaviorsLib.defaults;
+        ++ finalAttrs.defaults;
     in
     {
       _type = "setting";
-      ui = lib.toList ui;
+      ui = lib.lists.toList ui;
       inherit
         keys
         scope
@@ -214,16 +216,11 @@ let
         ;
       codec = value;
 
-      option = lib.mkOption {
-        description = ''
-          ${lib.concatStringsSep " > " (lib.toList ui)}
-
-          ${description}
-
-          Null leaves this setting unmanaged.${lib.optionalString canUnset ''
-            Use "unset" to delete its stored preferences
-          ''}
-        '';
+      option = lib.options.mkOption {
+        description = lib.strings.concatStringsSep "\n\n" (
+          [ (lib.strings.concatStringsSep " > " (lib.lists.toList ui)) ]
+          ++ lib.lists.optional (description != "") (lib.strings.trim description)
+        );
         default = null;
         type = lib.types.nullOr (
           if canUnset then lib.types.either value.type (lib.types.enum [ "unset" ]) else value.type
@@ -235,7 +232,7 @@ let
         if v == null then
           [ ]
         else
-          lib.foldl' (
+          lib.lists.foldl' (
             plan: behavior:
             behavior {
               inherit keys;
@@ -243,14 +240,14 @@ let
             } plan
           ) (encode v) transforms;
 
-      verify = lib.mapNullable (
+      verify = lib.trivial.mapNullable (
         spec:
         spec
         // {
           open = spec.open or [ ];
           operate = spec.operate or null;
           sideEffects = spec.sideEffects or null;
-          expect = lib.mapAttrsToList (name: controls: {
+          expect = lib.attrsets.mapAttrsToList (name: controls: {
             value = value.fromName name;
             inherit controls;
           }) spec.expect;
@@ -292,7 +289,8 @@ let
 
     :::
   */
-  family = members: settings: lib.mapAttrs (name: args: settings (args // { inherit name; })) members;
+  family =
+    members: settings: lib.attrsets.mapAttrs (name: args: settings (args // { inherit name; })) members;
 
   /**
     Recognize an attribute set tagged as a setting
@@ -323,14 +321,5 @@ let
 
     :::
   */
-  isSetting = value: lib.isAttrs value && value._type or null == "setting";
-in
-{
-  inherit
-    sectionWith
-    section
-    setting
-    family
-    isSetting
-    ;
+  isSetting = value: lib.attrsets.isAttrs value && value._type or null == "setting";
 }

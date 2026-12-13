@@ -63,7 +63,7 @@
   */
   choice =
     control: choices:
-    lib.genAttrs choices (choice: {
+    lib.attrsets.genAttrs choices (choice: {
       ${control} = choice;
     });
 
@@ -95,7 +95,7 @@
   */
   radio =
     labels:
-    lib.genAttrs labels (label: {
+    lib.attrsets.genAttrs labels (label: {
       "AXRadioButton:${label}" = 1;
     });
 
@@ -126,5 +126,5 @@
 
     :::
   */
-  values = control: shown: lib.mapAttrs (_: value: { ${control} = value; }) shown;
+  values = control: shown: lib.attrsets.mapAttrs (_: value: { ${control} = value; }) shown;
 }

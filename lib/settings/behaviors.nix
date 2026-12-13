@@ -1,5 +1,5 @@
-{ lib, ops }:
-let
+{ lib, finalAttrs }:
+{
   /**
     Append a request to restart a process after preference edits
 
@@ -28,7 +28,7 @@ let
   */
   restarts =
     process: _: plan:
-    plan ++ [ (ops.restart process) ];
+    plan ++ [ (finalAttrs.ops.restart process) ];
 
   /**
     Append a request to refresh keyboard shortcuts after all process restarts
@@ -56,7 +56,7 @@ let
     _: plan:
     plan
     ++ [
-      (ops.afterwards ''if /bin/launchctl print "gui/$(/usr/bin/id -u)" >/dev/null 2>&1; then /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u; fi'')
+      (finalAttrs.ops.afterwards ''if /bin/launchctl print "gui/$(/usr/bin/id -u)" >/dev/null 2>&1; then /System/Library/PrivateFrameworks/SystemAdministration.framework/Resources/activateSettings -u; fi'')
     ];
 
   /**
@@ -89,7 +89,7 @@ let
   */
   restartsDiscardingItsState =
     process: _: plan:
-    plan ++ [ (ops.restartDiscarding process) ];
+    plan ++ [ (finalAttrs.ops.restartDiscarding process) ];
 
   /**
     Append notification requests after preference edits
@@ -119,7 +119,7 @@ let
   */
   notifies =
     names: _: plan:
-    plan ++ map ops.notify (lib.toList names);
+    plan ++ lib.lists.map finalAttrs.ops.notify (lib.lists.toList names);
 
   /**
     Replace a plan with commands produced from the configured value
@@ -143,14 +143,17 @@ let
     ## `lib.darwin.settings.appliesThrough` usage example
 
     ```nix
-    s.appliesThrough (enabled: "example-setter ${lib.boolToString enabled}")
+    s.appliesThrough (enabled: "example-setter ${lib.trivial.boolToString enabled}")
     ```
 
     :::
   */
   appliesThrough =
     apply: context: plan:
-    if context.value == "unset" then plan else map ops.run (lib.toList (apply context.value));
+    if context.value == "unset" then
+      plan
+    else
+      lib.lists.map finalAttrs.ops.run (lib.lists.toList (apply context.value));
 
   /**
     Append deletions of stale host-specific copies of ordinary user keys
@@ -177,12 +180,12 @@ let
   clearsByHostCopy =
     context: plan:
     plan
-    ++ lib.concatMap (
+    ++ lib.lists.concatMap (
       key:
-      lib.optional (
-        key.scope == "user" && !key.byHost && key.name != null && !(lib.hasPrefix "~/" key.domain)
-      ) (ops.delete (key // { byHost = true; }))
-    ) (lib.attrValues context.keys);
+      lib.lists.optional (
+        key.scope == "user" && !key.byHost && key.name != null && !(lib.strings.hasPrefix "~/" key.domain)
+      ) (finalAttrs.ops.delete (key // { byHost = true; }))
+    ) (lib.attrsets.attrValues context.keys);
 
   /**
     Supply the behaviors applied after each setting's explicit behaviors
@@ -205,16 +208,5 @@ let
 
     :::
   */
-  defaults = [ clearsByHostCopy ];
-in
-{
-  inherit
-    restarts
-    activatesShortcuts
-    restartsDiscardingItsState
-    notifies
-    appliesThrough
-    clearsByHostCopy
-    defaults
-    ;
+  defaults = [ finalAttrs.clearsByHostCopy ];
 }

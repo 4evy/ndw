@@ -50,8 +50,12 @@ in
         mkdir --parents -- /etc/synthetic.d
         install --mode=644 --no-target-directory -- ${pkgs.writeText "darwin-synthetic.conf" "run\tprivate/var/run\n"} /etc/synthetic.d/darwin.conf
       fi
-      ${failIf "[[ ! -L /run ]] && ! /System/Library/Filesystems/apfs.fs/Contents/Resources/apfs.util -t" "try restarting this Mac to create /run"}
-      ${failIf "[[ ! -L /run || $(readlink --canonicalize -- /run) != /private/var/run ]]" "/run must resolve to /private/var/run"}
+      if [[ ! -L /run ]]; then
+        # apfs.util can return nonzero even when it creates the link
+        /System/Library/Filesystems/apfs.fs/Contents/Resources/apfs.util -t || true
+      fi
+      ${failIf "[[ ! -L /run ]]" "try restarting this Mac to create /run"}
+      ${failIf "[[ $(readlink --canonicalize -- /run) != /private/var/run ]]" "/run must resolve to /private/var/run"}
     '';
   };
 }

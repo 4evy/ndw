@@ -6,8 +6,6 @@ in
 
 {
   options.system.defaults.LaunchServices = {
-    LSQuarantine = mkNullableOption types.bool ''
-      Whether to enable quarantine for downloaded applications.  The default is true.
-    '';
+    LSQuarantine = mkNullableOption types.bool "Quarantine downloaded apps.";
   };
 }

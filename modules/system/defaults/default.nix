@@ -25,7 +25,7 @@ in
     ./activity.nix
     ./custom.nix
     ./launch.nix
-    ./global/global.nix
+    ./global
     ./update.nix
     ./windows.nix
     ./clock.nix
@@ -106,7 +106,7 @@ in
           ''
           + ''
             if ${lib.strings.optionalString hasDock ''[[ $defaults_dock_before != "$defaults_dock_after" ]] || ''}[[ ''${launchd_user_environment_changed:-false} == true ]]; then
-              /usr/bin/killall -qu ${lib.strings.escapeShellArg user} Dock || true
+              /usr/bin/killall -q -u ${lib.strings.escapeShellArg user} -- Dock || true
             fi
           ''
         );

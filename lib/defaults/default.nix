@@ -1,17 +1,18 @@
 { lib }:
 let
+  checkDomain = import ./domain.nix { inherit lib; };
   plist = import ../plist { inherit lib; };
   # Retain toPlist's omission of nulls and module metadata, including in lists
   valueForPlist =
     value:
-    if builtins.isAttrs value then
+    if lib.attrsets.isAttrs value then
       lib.attrsets.mapAttrs (_: valueForPlist) (
         lib.attrsets.filterAttrs (name: value: name != "_module" && value != null) value
       )
-    else if builtins.isList value then
-      map valueForPlist (builtins.filter (value: value != null) value)
-    else if builtins.isPath value then
-      toString value
+    else if lib.lists.isList value then
+      lib.lists.map valueForPlist (lib.lists.filter (value: value != null) value)
+    else if lib.filesystem.isPath value then
+      lib.toString value
     else
       value;
 in
@@ -75,7 +76,7 @@ in
           ++ lib.lists.optional currentHost "-currentHost"
           ++ [
             "write"
-            domain
+            (checkDomain domain)
             key
             (plist.document (valueForPlist value))
           ]

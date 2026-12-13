@@ -2,9 +2,11 @@
 let
   merge =
     groups:
-    lib.zipAttrsWith (
+    lib.attrsets.zipAttrsWith (
       _: values:
-      lib.foldl' (acc: group: acc // lib.filterAttrs (_: value: value != null) group) { } values
+      lib.lists.foldl' (
+        acc: group: acc // lib.attrsets.filterAttrs (_: value: value != null) group
+      ) { } values
     ) groups;
 in
 /**
@@ -65,6 +67,7 @@ cfg: {
       "-g" = cfg.NSGlobalDomain;
       "com.apple.menuextra.clock" = cfg.menuExtraClock;
       "com.apple.dock" = cfg.dock;
+      "com.apple.desktopservices" = cfg.desktopservices;
       "com.apple.finder" = cfg.finder;
       "com.apple.HIToolbox" = cfg.hitoolbox;
       "com.apple.TextInputMenu" = cfg.TextInputMenu;

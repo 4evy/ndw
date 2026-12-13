@@ -6,87 +6,46 @@ in
 
 {
   options.system.defaults.WindowManager = {
-    GloballyEnabled = mkNullableOption types.bool ''
-      Enable Stage Manager
-      Stage Manager arranges your recent windows into a single strip for reduced clutter and quick access. Default is false.
-    '';
+    GloballyEnabled = mkNullableOption types.bool "Organize windows with Stage Manager.";
 
-    EnableStandardClickToShowDesktop = mkNullableOption types.bool ''
-      Click wallpaper to reveal desktop
-      Clicking your wallpaper will move all windows out of the way to allow access to your desktop items and widgets. Default is true.
-      false means "Only in Stage Manager"
-      true means "Always"
-    '';
+    EnableStandardClickToShowDesktop = mkNullableOption types.bool "Reveal the desktop when you click the wallpaper.";
 
-    AutoHide = mkNullableOption types.bool ''
-      Auto hide stage strip showing recent apps. Default is false.
-    '';
+    AutoHide = mkNullableOption types.bool "Hide the strip of recent apps in Stage Manager.";
 
     # WindowManager's AppWindowGroupingBehavior stores an integer enum
     # Its rawValue initializer accepts 0, 1, and 2
     AppWindowGroupingBehavior =
-      mkNullableOption
-        (types.either types.bool (
-          types.enum [
-            0
-            1
-            2
-          ]
-        ))
-        ''
-          Grouping strategy when showing windows from an application in Stage
-          Manager. Zero means "One at a time" and one means "All at once".
-          Mode two is the native single-window mode with promotion
-
-          Boolean false writes zero and true writes one for compatibility.
-          Null leaves the current preference unchanged
-        ''
+      mkNullableOption (types.either types.bool (
+        types.enum [
+          0
+          1
+          2
+        ]
+      )) "Stage Manager windows per app (`0` one at a time, `1` all at once)."
       // {
         apply = lib.trivial.mapNullable (
-          value: if builtins.isBool value then (if value then 1 else 0) else value
+          value: if lib.trivial.isBool value then (if value then 1 else 0) else value
         );
       };
 
-    StandardHideDesktopIcons = mkNullableOption types.bool ''
-      Hide items on desktop.
-    '';
+    StandardHideDesktopIcons = mkNullableOption types.bool "Hide desktop icons outside Stage Manager.";
 
-    HideDesktop = mkNullableOption types.bool ''
-      Hide items in Stage Manager.
-    '';
+    HideDesktop = mkNullableOption types.bool "Hide desktop items in Stage Manager.";
 
-    EnableTilingByEdgeDrag = mkNullableOption types.bool ''
-      Enable dragging windows to screen edges to tile them. The default is true.
-    '';
+    EnableTilingByEdgeDrag = mkNullableOption types.bool "Tile windows by dragging them to screen edges.";
 
-    EnableTopTilingByEdgeDrag = mkNullableOption types.bool ''
-      Enable dragging windows to the menu bar to fill the screen. The default is true.
-    '';
+    EnableTopTilingByEdgeDrag = mkNullableOption types.bool "Fill the screen by dragging a window to the menu bar.";
 
-    EnableTilingOptionAccelerator = mkNullableOption types.bool ''
-      Enable holding alt to tile windows. The default is true.
-    '';
+    EnableTilingOptionAccelerator = mkNullableOption types.bool "Hold Option while dragging a window to tile it.";
 
-    EnableTiledWindowMargins = mkNullableOption types.bool ''
-      Enable window margins when tiling windows. The default is true.
-    '';
+    EnableTiledWindowMargins = mkNullableOption types.bool "Leave margins between tiled windows.";
 
-    TiledWindowSpacing = mkNullableOption types.numbers.nonnegative ''
-      Spacing in points between tiled windows when tiled window margins are
-      enabled. Null leaves the current preference unchanged
-    '';
+    TiledWindowSpacing = mkNullableOption types.numbers.nonnegative "Space in points between tiled windows when margins are on.";
 
-    TilingHotzoneDelay = mkNullableOption types.numbers.nonnegative ''
-      Delay in seconds before dragging a window to a tiling region triggers
-      tiling. Null leaves the current preference unchanged
-    '';
+    TilingHotzoneDelay = mkNullableOption types.numbers.nonnegative "Seconds to hold a window in a tiling region before it snaps into place.";
 
-    StandardHideWidgets = mkNullableOption types.bool ''
-      Hide widgets on desktop.
-    '';
+    StandardHideWidgets = mkNullableOption types.bool "Hide desktop widgets outside Stage Manager.";
 
-    StageManagerHideWidgets = mkNullableOption types.bool ''
-      Hide widgets in Stage Manager.
-    '';
+    StageManagerHideWidgets = mkNullableOption types.bool "Hide desktop widgets in Stage Manager.";
   };
 }

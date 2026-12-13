@@ -14,12 +14,7 @@ in
   options.system.defaults.hitoolbox = {
 
     AppleFnUsageType =
-      mkNullableOption (lib.types.enum choices) ''
-        Chooses what happens when you press the Fn key on the keyboard. A restart is required for
-        this setting to take effect.
-
-        The default is unset ("Show Emoji & Symbols").
-      ''
+      mkNullableOption (lib.types.enum choices) "Action for the Fn key after the next restart."
       // {
         apply = lib.trivial.mapNullable (key: lib.lists.findFirstIndex (value: value == key) null choices);
       };

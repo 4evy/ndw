@@ -19,38 +19,24 @@ in
           107
         ])
         ''
-          Change which processes to show.
-          * 100: All Processes
-          * 101: All Processes, Hierarchally
-          * 102: My Processes
-          * 103: System Processes
-          * 104: Other User Processes
-          * 105: Active Processes
-          * 106: Inactive Processes
-          * 107: Windowed Processes
-          Default is 100.
+          Processes to show in Activity Monitor.
+
+          Use `100` for all, `101` for a hierarchy, `102` for yours,
+          `103` for system processes, `104` for other users, `105` for
+          active, `106` for inactive, or `107` for windowed processes.
         '';
 
     IconType = mkNullableOption types.int ''
-      Change the icon in the dock when running.
-      * 0: Application Icon
-      * 2: Network Usage
-      * 3: Disk Activity
-      * 5: CPU Usage
-      * 6: CPU History
-      Default is null.
+      Dock icon for Activity Monitor.
+
+      Choose `0` for the app icon, `2` for network usage, `3` for
+      disk activity, `5` for CPU usage, or `6` for CPU history.
     '';
 
-    SortColumn = mkNullableOption types.str ''
-      Which column to sort the main activity page (such as "CPUUsage"). Default is null.
-    '';
+    SortColumn = mkNullableOption types.str "Column to sort by in Activity Monitor.";
 
-    SortDirection = mkNullableOption types.int ''
-      The sort direction of the sort column (0 is decending). Default is null.
-    '';
+    SortDirection = mkNullableOption types.int "Sort direction for the selected column, with `0` for descending.";
 
-    OpenMainWindow = mkNullableOption types.bool ''
-      Open the main window when opening Activity Monitor. Default is true.
-    '';
+    OpenMainWindow = mkNullableOption types.bool "Show the main window when Activity Monitor opens.";
   };
 }

@@ -6,12 +6,8 @@ in
 
 {
   options.system.defaults.screensaver = {
-    askForPassword = mkNullableOption types.bool ''
-      If true, the user is prompted for a password when the screen saver is unlocked or stopped. The default is false.
-    '';
+    askForPassword = mkNullableOption types.bool "Require a password to dismiss the screen saver.";
 
-    askForPasswordDelay = mkNullableOption types.int ''
-      The number of seconds to delay before the password will be required to unlock or stop the screen saver (the grace period).
-    '';
+    askForPasswordDelay = mkNullableOption types.int "Seconds before dismissing the screen saver requires a password.";
   };
 }

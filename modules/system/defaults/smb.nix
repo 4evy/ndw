@@ -6,8 +6,8 @@ in
 
 {
   options.system.defaults.smb = {
-    NetBIOSName = mkNullableOption types.str "Hostname to use for NetBIOS.";
+    NetBIOSName = mkNullableOption types.str "NetBIOS name for this Mac.";
 
-    ServerDescription = mkNullableOption types.str "Hostname to use for sharing services.";
+    ServerDescription = mkNullableOption types.str "Name to display for this Mac’s file shares.";
   };
 }

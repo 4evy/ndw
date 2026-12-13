@@ -6,8 +6,6 @@ in
 
 {
   options.system.defaults.SoftwareUpdate = {
-    AutomaticallyInstallMacOSUpdates = mkNullableOption types.bool ''
-      Automatically install Mac OS software updates. Defaults to false.
-    '';
+    AutomaticallyInstallMacOSUpdates = mkNullableOption types.bool "Install macOS updates automatically.";
   };
 }

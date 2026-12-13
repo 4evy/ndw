@@ -5,7 +5,9 @@
   ...
 }:
 let
-  inherit (lib) types hasPrefix mkIf;
+  inherit (lib) types;
+  inherit (lib.modules) mkIf;
+  inherit (lib.strings) hasPrefix;
   inherit (lib.darwin.options) mkNullableOption;
   location = config.system.defaults.screencapture.location;
   user = config.system.primary.user;
@@ -19,7 +21,7 @@ let
       mkdir --parents -- ${
         if location == "~" then
           ''"$HOME"''
-        else if lib.strings.hasPrefix "~/" location then
+        else if hasPrefix "~/" location then
           ''"$HOME"/${lib.strings.escapeShellArg (lib.strings.removePrefix "~/" location)}''
         else
           lib.strings.escapeShellArg location
@@ -39,57 +41,27 @@ in
           }
         )
         ''
-          Directory in which to save screenshots, as an absolute path or a
-          path starting with `~/`. Activation creates missing directories as
-          `system.primary.user`. `~` refers to that user's home directory
-
-          Other shell syntax is literal. Existing directory permissions are
-          preserved, and existing screenshots are not moved when this changes
+          Directory for new screenshots, absolute or relative to the
+          primary user’s home with `~/`.
         '';
 
-    type = mkNullableOption types.str ''
-      The image format to use, such as "jpg".
-    '';
+    type = mkNullableOption types.str "Image format for saved screenshots.";
 
-    disable-shadow = mkNullableOption types.bool ''
-      Disable drop shadow border around screencaptures. The default is false.
-    '';
+    disable-shadow = mkNullableOption types.bool "Omit window shadows from screenshots.";
 
-    include-date = mkNullableOption types.bool ''
-      Include date and time in screenshot filenames. The default is true.
-      Screenshot 2024-01-09 at 13.27.20.png would be an example for true.
+    include-date = mkNullableOption types.bool "Include the date and time in screenshot filenames.";
 
-      Screenshot.png
-      Screenshot 1.png would be an example for false.
-    '';
+    save-selections = mkNullableOption types.bool "Reuse the last screenshot selection.";
 
-    save-selections = mkNullableOption types.bool ''
-      Remember the selection window of the last screencapture. The default is true.
-    '';
+    show-thumbnail = mkNullableOption types.bool "Show a thumbnail before saving each screenshot.";
 
-    show-thumbnail = mkNullableOption types.bool ''
-      Show thumbnail after screencapture before writing to file. The default is true.
-    '';
-
-    target =
-      mkNullableOption
-        (types.enum [
-          "file"
-          "clipboard"
-          "preview"
-          "mail"
-          "messages"
-        ])
-        ''
-          Target to which screencapture should save screenshot to. The default is "file".
-          Valid values include:
-
-          * `file`: Saves as a file in location specified by `system.defaults.screencapture.location`
-          * `clipboard`: Saves screenshot to clipboard
-          * `preview`: Opens screenshot in Preview app
-          * `mail`
-          * `messages`
-        '';
+    target = mkNullableOption (types.enum [
+      "file"
+      "clipboard"
+      "preview"
+      "mail"
+      "messages"
+    ]) "Screenshot destination, with `file` saving to `location`.";
   };
 
   config = mkIf (location != null && user != null) {

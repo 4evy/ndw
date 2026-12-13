@@ -17,23 +17,14 @@ in
 {
   options.system.defaults.iCal = {
     "first day of week" =
-      mkNullableOption (lib.types.enum choices) ''
-        Set the day to start week on in the Calendar. The default is "System Setting".
-
-        System Setting means inherit the value from Language & Region.
-      ''
+      mkNullableOption (lib.types.enum choices) "First day of the week, with `System Setting` following Language & Region."
       // {
         apply = lib.trivial.mapNullable (key: lib.lists.findFirstIndex (value: value == key) null choices);
       };
 
-    CalendarSidebarShown = mkNullableOption lib.types.bool ''
-      Show calendar list. The default is false.
+    CalendarSidebarShown = mkNullableOption lib.types.bool "Show the calendar list after you restart Calendar.";
 
-      This requires restarting `Calendar.app` to show.
-    '';
-
-    "TimeZone support enabled" = mkNullableOption lib.types.bool ''
-      Turn on time zone support. The default is false.
-    '';
+    "TimeZone support enabled" =
+      mkNullableOption lib.types.bool "Allow events in different time zones.";
   };
 }

@@ -19,31 +19,19 @@ in
 {
   options.system.defaults = {
     CustomUserPreferences =
-      mkDefaultOption defaultsType { } ''
-        Sets custom user preferences
-      ''
+      mkDefaultOption defaultsType { } "Preferences for the primary user by domain and key."
       // {
         inherit example;
       };
 
     CustomSystemPreferences =
-      mkDefaultOption defaultsType { } ''
-        Sets custom system preferences
-      ''
+      mkDefaultOption defaultsType { } "System-wide preferences by domain and key."
       // {
         inherit example;
       };
 
     CustomUserPreferencesByHost =
-      mkDefaultOption defaultsType { } ''
-        Sets custom user preferences for the current host using
-        `defaults -currentHost` as `system.primary.user`. Top-level keys set
-        to null are ignored. Removing a key from the configuration leaves
-        its current preference unchanged
-
-        Values may be scalars, arrays, or dictionaries. Some applications
-        require a restart or re-login before reading the updated preferences
-      ''
+      mkDefaultOption defaultsType { } "Preferences for the primary user on this Mac, by domain and key."
       // {
         example = {
           "com.apple.Spotlight".MenuItemHidden = true;

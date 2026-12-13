@@ -6,15 +6,9 @@ in
 
 {
   options.system.defaults.magicmouse = {
-    MouseButtonMode =
-      mkNullableOption
-        (types.enum [
-          "OneButton"
-          "TwoButton"
-        ])
-        ''
-          "OneButton": any tap is a left click.  "TwoButton": allow left-
-          and right-clicking.
-        '';
+    MouseButtonMode = mkNullableOption (types.enum [
+      "OneButton"
+      "TwoButton"
+    ]) "Treat every click as a left click or allow separate left and right clicks.";
   };
 }

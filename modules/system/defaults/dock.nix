@@ -1,155 +1,107 @@
 { lib, ... }:
 let
-  inherit (lib)
-    types
-    mkOption
-    strings
-    last
-    splitString
-    ;
+  inherit (lib) types;
+  inherit (lib.options) mkOption;
   inherit (lib.darwin.options) mkDefaultOption mkNullableOption;
   hotCorner =
     position:
     mkNullableOption lib.types.ints.positive ''
-      Hot corner action for ${position} corner. Valid values include:
+      Action for the ${position} hot corner.
 
-      * `1`: Disabled
-      * `2`: Mission Control
-      * `3`: Application Windows
-      * `4`: Desktop
-      * `5`: Start Screen Saver
-      * `6`: Disable Screen Saver
-      * `7`: Dashboard
-      * `10`: Put Display to Sleep
-      * `11`: Launchpad
-      * `12`: Notification Center
-      * `13`: Lock Screen
-      * `14`: Quick Note
+      Use `1` for off, `2` for Mission Control, `3` for app windows,
+      `4` for Desktop, `5` to start or `6` to disable the screen saver,
+      `7` for Dashboard, `10` for display sleep, `11` for Apps (formerly
+      Launchpad), `12` for Notification Center, `13` for Lock Screen,
+      or `14` for Quick Note.
     '';
   # Dock masks modifiers with 0x1e0000 in _setCornerActionWithModifier
   hotCornerModifier =
     position:
     mkNullableOption
-      (lib.types.addCheck lib.types.ints.unsigned (value: builtins.bitAnd value 1966080 == value))
+      (lib.types.addCheck lib.types.ints.unsigned (value: lib.trivial.bitAnd value 1966080 == value))
       ''
-        Modifier keys required to activate the ${position} hot corner.
-        Add the native masks to combine keys: Shift = 131072, Control =
-        262144, Option = 524288, and Command = 1048576. Zero requires no
-        modifier keys. Null leaves the current preference unchanged
+        Required keys for the ${position} hot corner.
+
+        Add the values for Shift (`131072`), Control (`262144`), Option
+        (`524288`), and Command (`1048576`), or use `0` for no modifiers.
       '';
 in
 
 {
   options.system.defaults.dock = {
-    appswitcher-all-displays = mkNullableOption types.bool ''
-      Whether to display the appswitcher on all displays or only the main one. The default is false.
-    '';
+    appswitcher-all-displays = mkNullableOption types.bool "Show the app switcher on every display.";
 
-    autohide = mkNullableOption types.bool ''
-      Whether to automatically hide and show the dock. The default is false.
-    '';
+    autohide = mkNullableOption types.bool "Hide the Dock until the pointer reaches it.";
 
-    autohide-delay =
-      mkNullableOption types.float ''
-        Sets the speed of the autohide delay. The default is given in the example.
-      ''
-      // {
-        example = 0.24;
-      };
+    autohide-delay = mkNullableOption types.float "Seconds to wait before revealing the Dock." // {
+      example = 0.24;
+    };
 
     autohide-time-modifier =
-      mkNullableOption types.float ''
-        Sets the speed of the animation when hiding/showing the Dock. The default is given in the example.
-      ''
+      mkNullableOption types.float "Duration of the Dock’s slide animation in seconds."
       // {
         example = 1.0;
       };
 
-    dashboard-in-overlay = mkNullableOption types.bool ''
-      Whether to hide Dashboard as a Space. The default is false.
-    '';
+    dashboard-in-overlay = mkNullableOption types.bool "Show Dashboard as an overlay.";
 
-    enable-spring-load-actions-on-all-items = mkNullableOption types.bool ''
-      Enable spring loading for all Dock items. The default is false.
-    '';
+    enable-spring-load-actions-on-all-items = mkNullableOption types.bool "Open any Dock item when you drag a file over it.";
 
     expose-animation-duration =
-      mkNullableOption types.float ''
-        Sets the speed of the Mission Control animations. The default is given in the example.
-      ''
+      mkNullableOption types.float "Duration of the Mission Control animation in seconds."
       // {
         example = 1.0;
       };
 
-    expose-group-apps = mkNullableOption types.bool ''
-      Whether to group windows by application in Mission Control's Exposé. The default is false.
-    '';
+    expose-group-apps = mkNullableOption types.bool "Group windows by app in Mission Control.";
 
-    launchanim = mkNullableOption types.bool ''
-      Animate opening applications from the Dock. The default is true.
-    '';
+    launchanim = mkNullableOption types.bool "Animate apps as they open from the Dock.";
 
-    mineffect =
-      mkNullableOption
-        (types.enum [
-          "genie"
-          "suck"
-          "scale"
-        ])
-        ''
-          Set the minimize/maximize window effect. The default is genie.
-        '';
+    mineffect = mkNullableOption (types.enum [
+      "genie"
+      "suck"
+      "scale"
+    ]) "Animation for minimizing and restoring windows.";
 
-    minimize-to-application = mkNullableOption types.bool ''
-      Whether to minimize windows into their application icon.  The default is false.
-    '';
+    minimize-to-application = mkNullableOption types.bool "Minimize windows into their app’s Dock icon.";
 
-    mouse-over-hilite-stack = mkNullableOption types.bool ''
-      Enable highlight hover effect for the grid view of a stack in the Dock.
-    '';
+    mouse-over-hilite-stack = mkNullableOption types.bool "Highlight the item under the pointer in a Dock stack’s grid.";
 
-    mru-spaces = mkNullableOption types.bool ''
-      Whether to automatically rearrange spaces based on most recent use.  The default is true.
-    '';
+    mru-spaces = mkNullableOption types.bool "Reorder Spaces by recent use.";
 
-    orientation =
-      mkNullableOption
-        (types.enum [
-          "bottom"
-          "left"
-          "right"
-        ])
-        ''
-          Position of the dock on screen.  The default is "bottom".
-        '';
+    orientation = mkNullableOption (types.enum [
+      "bottom"
+      "left"
+      "right"
+    ]) "Screen edge for the Dock.";
 
     persistent-apps = mkOption {
       type =
         let
           taggedType = types.attrTag {
             app = mkOption {
-              description = "An application to be added to the dock.";
+              description = "Path to the app to pin.";
               type = types.str;
             };
             file = mkOption {
-              description = "A file to be added to the dock.";
+              description = "Path to the file to pin.";
               type = types.str;
             };
             folder = mkOption {
-              description = "A folder to be added to the dock.";
+              description = "Folder to pin in the Dock.";
               type = types.str;
             };
             spacer = mkOption {
-              description = "A spacer to be added to the dock. Can be small or regular size.";
+              description = "Gap between Dock items.";
               type = types.submodule {
-                options.small = mkDefaultOption types.bool false "Whether the spacer is small.";
+                options.small = mkDefaultOption types.bool false "Use a narrow spacer.";
               };
             };
           };
 
           simpleType = types.either types.str types.path;
           # Preserve filesystem paths without copying applications to the store
-          toTagged = path: { app = toString path; };
+          toTagged = path: { app = lib.toString path; };
         in
         types.nullOr (types.listOf (types.coercedTo simpleType toTagged taggedType));
       default = null;
@@ -168,9 +120,7 @@ in
         { folder = "/System/Applications/Utilities"; }
         { file = "/User/example/Downloads/test.csv"; }
       ];
-      description = ''
-        Persistent applications, spacers, files, and folders in the dock.
-      '';
+      description = "Apps, spacers, files, and folders to pin on the app side of the Dock.";
       apply =
         let
           toTile =
@@ -198,7 +148,7 @@ in
             else
               item;
         in
-        lib.trivial.mapNullable (map toTile);
+        lib.trivial.mapNullable (lib.lists.map toTile);
     };
 
     persistent-others = mkOption {
@@ -206,7 +156,7 @@ in
         let
           folderType = types.submodule {
             options.path = mkOption {
-              description = "Path to a folder to be added to the dock.";
+              description = "Path to the folder to pin.";
               type = types.str;
             };
             options.arrangement = mkDefaultOption (types.enum [
@@ -215,29 +165,25 @@ in
               "date-modified"
               "date-created"
               "kind"
-            ]) "name" "Sort order for files in folder when clicked.";
-            options.displayas =
-              mkDefaultOption
-                (types.enum [
-                  "stack"
-                  "folder"
-                ])
-                "stack"
-                "How to display the folder before clicked.  stack: Stack of file previews.  folder: A folder icon";
+            ]) "name" "Sort order for the folder’s contents.";
+            options.displayas = mkDefaultOption (types.enum [
+              "stack"
+              "folder"
+            ]) "stack" "Closed folder icon or stack of file previews.";
             options.showas = mkDefaultOption (types.enum [
               "automatic"
               "fan"
               "grid"
               "list"
-            ]) "automatic" "Effect to show files when clicked.  fan: fan-out effect, grid: box, list: list";
+            ]) "automatic" "Layout for the folder’s contents when open.";
           };
           taggedType = types.attrTag {
             file = mkOption {
-              description = "A file to be added to the dock.";
+              description = "Path to the file to pin.";
               type = types.str;
             };
             folder = mkOption {
-              description = "A folder to be added to the dock.";
+              description = "Folder to pin in the Dock.";
               type = types.coercedTo types.str (str: { path = str; }) folderType;
             };
           };
@@ -246,13 +192,16 @@ in
           toTagged =
             _path:
             let
-              path = toString _path;
+              path = lib.toString _path;
             in
-            if strings.hasInfix "." (last (splitString "/" path)) then { file = path; } else { folder = path; };
+            if lib.strings.hasInfix "." (lib.lists.last (lib.strings.splitString "/" path)) then
+              { file = path; }
+            else
+              { folder = path; };
         in
         types.nullOr (types.listOf (types.coercedTo simpleType toTagged taggedType));
       default = null;
-      example = lib.literalExpression ''
+      example = lib.options.literalExpression ''
         [
           ./flake.nix
           "/Volumes"
@@ -260,9 +209,7 @@ in
           { folder = { path = "/Users/@username@/.emacs.d"; showas = "grid"; }; }
           { file = "/Users/@username@/Desktop/this_is_a_file"; }
         ]'';
-      description = ''
-        Persistent files, and folders in the dock.
-      '';
+      description = "Files and folders to pin on the other side of the Dock separator.";
       apply =
         let
           arrangementMap = {
@@ -300,60 +247,37 @@ in
             tile-type = if item ? folder then "directory-tile" else "file-tile";
           };
         in
-        lib.trivial.mapNullable (map toTile);
+        lib.trivial.mapNullable (lib.lists.map toTile);
     };
 
-    scroll-to-open = mkNullableOption types.bool ''
-      Scroll up on a Dock icon to show all Space's opened windows for an app, or open stack. The default is false.
-    '';
+    scroll-to-open = mkNullableOption types.bool "Scroll up on a Dock icon to show app windows across Spaces or open a stack.";
 
-    showAppExposeGestureEnabled = mkNullableOption types.bool ''
-      Whether to enable trackpad gestures (three- or four-finger vertical swipe) to show App Exposé. The default is false. This feature interacts with `system.defaults.trackpad.TrackpadFourFingerVertSwipeGesture` and `system.defaults.trackpad.TrackpadThreeFingerVertSwipeGesture` to determine which gesture triggers App Exposé.
-    '';
+    showAppExposeGestureEnabled = mkNullableOption types.bool "Open App Exposé with the configured three- or four-finger vertical swipe.";
 
-    showDesktopGestureEnabled = mkNullableOption types.bool ''
-      Whether to enable four-finger spread gesture to show the Desktop. The default is false.
-    '';
+    showDesktopGestureEnabled = mkNullableOption types.bool "Show the desktop by spreading four fingers.";
 
-    showLaunchpadGestureEnabled = mkNullableOption types.bool ''
-      Whether to enable four-finger pinch gesture to show the Launchpad. The default is false.
-    '';
+    showLaunchpadGestureEnabled = mkNullableOption types.bool "Open Launchpad by pinching four fingers.";
 
     showMissionControlGestureEnabled = mkNullableOption types.bool ''
-      Whether to enable trackpad gestures (three- or four-finger vertical swipe) to show Mission Control. The default is false. This feature interacts with `system.defaults.trackpad.TrackpadFourFingerVertSwipeGesture` and `system.defaults.trackpad.TrackpadThreeFingerVertSwipeGesture` to determine which gesture triggers Mission Control.
+      Open Mission Control with the configured three- or
+      four-finger vertical swipe.
     '';
 
-    show-process-indicators = mkNullableOption types.bool ''
-      Show indicator lights for open applications in the Dock. The default is true.
-    '';
+    show-process-indicators = mkNullableOption types.bool "Mark open apps with a dot in the Dock.";
 
-    showhidden = mkNullableOption types.bool ''
-      Whether to make icons of hidden applications tranclucent.  The default is false.
-    '';
+    showhidden = mkNullableOption types.bool "Dim Dock icons for hidden apps.";
 
-    show-recents = mkNullableOption types.bool ''
-      Show recent applications in the dock. The default is true.
-    '';
+    show-recents = mkNullableOption types.bool "Show recent apps in the Dock.";
 
-    slow-motion-allowed = mkNullableOption types.bool ''
-      Allow for slow-motion minimize effect while holding Shift key. The default is false.
-    '';
+    slow-motion-allowed = mkNullableOption types.bool "Hold Shift to slow the minimize animation.";
 
-    static-only = mkNullableOption types.bool ''
-      Show only open applications in the Dock. The default is false.
-    '';
+    static-only = mkNullableOption types.bool "Limit the Dock to open apps.";
 
-    tilesize = mkNullableOption types.int ''
-      Size of the icons in the dock.  The default is 64.
-    '';
+    tilesize = mkNullableOption types.int "Dock icon size in points before magnification.";
 
-    magnification = mkNullableOption types.bool ''
-      Magnify icon on hover. The default is false.
-    '';
+    magnification = mkNullableOption types.bool "Enlarge Dock icons under the pointer.";
 
-    largesize = mkNullableOption (types.ints.between 16 128) ''
-      Magnified icon size on hover. The default is 16.
-    '';
+    largesize = mkNullableOption (types.ints.between 16 128) "Dock icon size in points on hover.";
 
     wvous-tl-corner = hotCorner "top left";
 

@@ -22,16 +22,23 @@ let
     apply =
       enabled:
       if enabled then
-        [
-          "/bin/launchctl enable system/${label}"
-          "/bin/launchctl bootstrap system /System/Library/LaunchDaemons/${label}.plist 2>/dev/null || true"
-        ]
+        ''
+          /bin/launchctl enable system/${label}
+          if ! /bin/launchctl print system/${label} >/dev/null 2>&1; then
+            /bin/launchctl bootstrap system /System/Library/LaunchDaemons/${label}.plist
+          fi
+        ''
       else
-        [
-          "/bin/launchctl bootout system/${label} 2>/dev/null || true"
-          "/bin/launchctl disable system/${label}"
-        ];
-    reads = "/bin/launchctl print-disabled system | /usr/bin/grep -qF ${lib.escapeShellArg "\"${label}\" => enabled"}";
+        ''
+          /bin/launchctl disable system/${label}
+          if /bin/launchctl print system/${label} >/dev/null 2>&1; then
+            /bin/launchctl bootout system/${label}
+          fi
+        '';
+    reads = ''
+      overrides=$(/bin/launchctl print-disabled system) || exit 1
+      if /usr/bin/grep -qF '"${label}" => enabled' <<< "$overrides"; then echo true; else echo false; fi
+    '';
   };
 
   service =
@@ -47,7 +54,7 @@ let
         ui
       ];
       inherit apply;
-      reads.command = "${reads} && echo true || echo false";
+      reads.command = reads;
       control = "AXCheckBox:${ui}Toggle";
     };
 
@@ -61,6 +68,10 @@ let
       id,
       name,
     }:
+    let
+      listGroups = "groups=$(/usr/bin/dscl . -list /Groups) || exit 1";
+      exists = ''/usr/bin/grep -Fxq ${group} <<< "$groups"'';
+    in
     select {
       ui = [
         "${name} (i)"
@@ -72,7 +83,10 @@ let
         "Only these users" = "only";
       };
       reads = {
-        command = "/usr/bin/dscl . -read /Groups/${group} >/dev/null 2>&1 && echo only || echo all";
+        command = ''
+          ${listGroups}
+          if ${exists}; then echo only; else echo all; fi
+        '';
         values = {
           "All users" = "all";
           "Only these users" = "only";
@@ -80,10 +94,24 @@ let
       };
       apply =
         choice:
-        if choice == "All users" then
-          "/usr/sbin/dseditgroup -o delete ${group} >/dev/null 2>&1 || true"
-        else
-          "/usr/sbin/dseditgroup -o read ${group} >/dev/null 2>&1 || { /usr/sbin/dseditgroup -o create -i ${toString id} -r ${lib.escapeShellArg name} ${group} && /usr/sbin/dseditgroup -o edit -a admin -t group ${group}; }";
+        ''
+          ${listGroups}
+        ''
+        + (
+          if choice == "All users" then
+            ''
+              if ${exists}; then
+                /usr/sbin/dseditgroup -n . -o delete ${group}
+              fi
+            ''
+          else
+            ''
+              if ! ${exists}; then
+                /usr/sbin/dseditgroup -n . -o create -i ${lib.toString id} -r ${lib.strings.escapeShellArg name} ${group}
+                /usr/sbin/dseditgroup -n . -o edit -a admin -t group ${group}
+              fi
+            ''
+        );
       choices = [
         "All users"
         "Only these users"
@@ -178,41 +206,53 @@ in
 
   screenSharing = service ({ ui = "Screen Sharing"; } // launchDaemon "com.apple.screensharing");
 
-  remoteApplicationScripting = service (
-    { ui = "Remote Application Scripting"; } // launchDaemon "com.apple.AEServer"
-  );
+  remoteApplicationScripting = service {
+    ui = "Remote Application Scripting";
+    apply = settingsLib.live.systemsetup "remoteappleevents";
+    # Unprivileged systemsetup prints an error with a successful exit status
+    reads = ''
+      case "$(/usr/sbin/systemsetup -getremoteappleevents)" in
+        *": On") echo true ;;
+        *": Off") echo false ;;
+      esac
+    '';
+  };
 
   printerSharing = service {
     ui = "Printer Sharing";
     storage = file "/etc/cups/cupsd.conf";
     apply =
       enabled: "/usr/sbin/cupsctl ${if enabled then "--share-printers" else "--no-share-printers"}";
-    reads = "/usr/sbin/cupsctl | /usr/bin/grep -qx _share_printers=1";
+    reads = ''
+      /usr/sbin/cupsctl | /usr/bin/awk -F= '$1 == "_share_printers" && $2 ~ /^[01]$/ { print ($2 ? "true" : "false") }'
+    '';
   };
 
   contentCaching = service {
     ui = "Content Caching";
     storage = system "com.apple.AssetCache" "Activated";
-    # The running cache keeps reporting itself active until it's restarted
     apply =
       enabled:
-      "/usr/bin/AssetCacheManagerUtil ${
-        if enabled then "activate" else "deactivate"
-      } >/dev/null 2>&1 || true; /usr/bin/killall AssetCache 2>/dev/null || true";
-    reads = "[ \"$(/usr/bin/defaults read /Library/Preferences/com.apple.AssetCache Activated 2>/dev/null)\" = 1 ]";
+      "/usr/bin/AssetCacheManagerUtil ${if enabled then "activate" else "deactivate"} >/dev/null";
+    # isActivated exits with status 1 when the cache is off
+    reads = ''
+      /usr/bin/AssetCacheManagerUtil -j isActivated | /usr/bin/jq -c '.result | booleans'
+    '';
   };
 
-  # Turning it on also enables Screen Sharing
+  # Preserve configured users and privileges across service changes
   remoteManagement = service {
     ui = "Remote Management";
     storage = system "com.apple.RemoteManagement" "allowInsecureDH";
     apply =
       enabled:
       if enabled then
-        "${kickstart} -activate -configure -access -on -privs -all -allowAccessFor -allUsers -restart -agent >/dev/null"
+        "${kickstart} -activate -restart -agent >/dev/null"
       else
-        "${kickstart} -deactivate -configure -access -off >/dev/null";
-    reads = "/usr/bin/pgrep -x ARDAgent >/dev/null";
+        "${kickstart} -deactivate -stop >/dev/null";
+    reads = ''
+      if /usr/bin/pgrep -x ARDAgent >/dev/null; then echo true; elif [[ $? == 1 ]]; then echo false; fi
+    '';
   };
 
   screenSharingOptions.allowAccessFor = accessGroup {
@@ -288,9 +328,10 @@ in
       "Shared Folders"
     ];
     description = ''
-      Folders to share, by path, with the name they're shared under, e.g.
-      { "/Users/me/Public" = "Me’s Public Folder"; }. Folders shared now but not listed stop
-      being shared.
+      Share names by folder path.
+
+      ndw removes unlisted active shares and disables guest access on new
+      or reactivated shares.
     '';
     storage = file "/var/db/dslocal/nodes/Default/sharepoints";
     value = {
@@ -299,22 +340,8 @@ in
       choices = [ ];
       examples = [ { "/Users/me/Public" = "Public"; } ];
       encode = _: _folders: [ ];
-      fromName = builtins.fromJSON;
+      fromName = lib.strings.fromJSON;
     };
-    reads.command = ''/usr/sbin/sharing -l | /usr/bin/awk 'function quote(s) { gsub(/[\\"]/, "\\\\&", s); return "\"" s "\"" } BEGIN { printf "{" } /^name:/ { sub(/^name:[ \t]*/, ""); name = $0 } /^path:/ { sub(/^path:[ \t]*/, ""); printf "%s%s:%s", separator, quote($0), quote(name); separator = "," } END { print "}" }' '';
-    apply =
-      folders:
-      let
-        q = lib.escapeShellArg;
-      in
-      [
-        ''/usr/sbin/sharing -l | /usr/bin/sed -n 's/^path:[[:space:]]*//p' | while IFS= read -r path; do case "$path" in ${
-          if folders == { } then "''" else lib.concatMapStringsSep "|" q (lib.attrNames folders)
-        }) ;; *) /usr/sbin/sharing -r "$(/usr/sbin/sharing -l | /usr/bin/awk -v p="$path" '/^name:/{sub(/^name:[[:space:]]*/,"");n=$0} /^path:/{sub(/^path:[[:space:]]*/,""); if($0==p) print n}')" ;; esac; done''
-      ]
-      ++ lib.mapAttrsToList (
-        path: name:
-        "/usr/sbin/sharing -l | /usr/bin/grep -qxF ${q "path:		${path}"} || /usr/sbin/sharing -a ${q path} -S ${q name} -n ${q name}"
-      ) folders;
+    inherit (import ./folders.nix { inherit lib; }) reads apply;
   };
 }

@@ -7,6 +7,13 @@
 let
   inherit (lib.darwin.options) mkDefaultOption mkNullableOption;
   cfg = config.programs.nh;
+  paths = import ../system/activation/paths.nix;
+  wrapped = pkgs.callPackage ./wrapper.nix {
+    inherit lib;
+    inherit (cfg) package;
+    inherit (config.system) profile;
+    nixPath = lib.strings.makeBinPath config.environment.profiles;
+  };
   launchdOptions = import ../launchd/options.nix {
     inherit lib;
     plistType = (pkgs.formats.plist { }).type;
@@ -19,40 +26,36 @@ let
 in
 {
   options.programs.nh = {
-    enable = lib.options.mkEnableOption "nh, a Nix CLI helper";
+    enable = lib.options.mkEnableOption "the nh command-line helper for Nix";
     package = lib.options.mkPackageOption pkgs "nh" { };
-    flake = mkNullableOption lib.types.nonEmptyStr ''
-      Default flake reference for nh, exported as NH_FLAKE. Command-specific
-      variables such as NH_DARWIN_FLAKE take precedence.
-    '';
+    flake = mkNullableOption lib.types.nonEmptyStr "Fallback flake for nh commands, exported as `NH_FLAKE`.";
+    darwinFlake = mkNullableOption lib.types.nonEmptyStr "Default flake for `nh darwin`, overriding `NH_FLAKE`.";
     clean = {
-      enable = lib.options.mkEnableOption ''
-        scheduled pruning of `system.profile` generations and Nix store garbage
-        collection. Does not prune user profiles or sweep foreign GC roots
-      '';
+      enable = lib.options.mkEnableOption "scheduled system generation cleanup and Nix garbage collection";
       interval = mkDefaultOption launchdOptions.options.StartCalendarInterval.type [
         {
           Weekday = 7;
           Hour = 3;
           Minute = 15;
         }
-      ] "Native launchd calendar schedule for system profile cleanup.";
-      keep.count = mkDefaultOption lib.types.ints.positive 5 ''
-        Minimum number of newest system generations to keep. The selected
-        generation is also kept, even after a rollback.
-      '';
-      keep.since = mkDefaultOption lib.types.nonEmptyStr "7d" ''
-        Keep system generations no older than this nh duration, even if that
-        exceeds the minimum number of generations.
-      '';
+      ] "Calendar schedule for system profile cleanup.";
+      keep.count =
+        mkDefaultOption lib.types.ints.positive 5
+          "Minimum number of recent generations to keep alongside the selected one.";
+      keep.since =
+        mkDefaultOption lib.types.nonEmptyStr "7d"
+          "Keep all generations within this age even if they exceed `keep.count`.";
     };
   };
 
   config = lib.modules.mkMerge [
     (lib.modules.mkIf cfg.enable {
-      environment.system.packages = [ cfg.package ];
-      environment.variables = lib.modules.mkIf (cfg.flake != null) {
-        NH_FLAKE = cfg.flake;
+      environment.system.packages = [ wrapped ];
+      # User profiles precede the system in PATH and may contain a stock nh
+      environment.shell.aliases.nh = lib.modules.mkDefault "/run/current-system/sw/bin/nh";
+      environment.variables = {
+        NH_FLAKE = lib.modules.mkIf (cfg.flake != null) cfg.flake;
+        NH_DARWIN_FLAKE = lib.modules.mkIf (cfg.darwinFlake != null) cfg.darwinFlake;
       };
     })
     (lib.modules.mkIf cfg.clean.enable {
@@ -71,18 +74,18 @@ in
         };
         script = ''
           # Serialize generation pruning with ndw activation, not store GC
-          ${lib.meta.getExe pkgs.flock} --exclusive /nix/var/nix/darwin-activation.lock \
+          ${lib.meta.getExe pkgs.flock} --exclusive ${lib.strings.escapeShellArg paths.lock} \
             ${lib.strings.escapeShellArgs [
               (lib.meta.getExe cfg.package)
               "clean"
               "profile"
               "--no-gc"
               "--keep"
-              (toString cfg.clean.keep.count)
+              (lib.toString cfg.clean.keep.count)
               "--keep-since"
               cfg.clean.keep.since
               "--"
-              (toString config.system.profile)
+              (lib.toString config.system.profile)
             ]}
           exec nix --extra-experimental-features nix-command store gc
         '';

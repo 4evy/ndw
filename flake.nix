@@ -50,6 +50,11 @@
       packages.aarch64-darwin = {
         inherit darwin;
         default = darwin;
+        test-vm = import ./tests/native/vm.nix { inherit lib; };
+        test-settings = import ./tests/native/settings.nix {
+          inherit lib pkgs;
+          tools = settingsTools;
+        };
         darwin-rebuild = darwin;
         darwin-settings = settingsTools;
         darwin-settings-scripts = settingsScripts;

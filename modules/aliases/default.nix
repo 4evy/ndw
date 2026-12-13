@@ -17,6 +17,8 @@ let
     "programs.zsh.enableSyntaxHighlighting" = "programs.zsh.syntax.highlighting.enable";
     "programs.zsh.enableFastSyntaxHighlighting" = "programs.zsh.fast.syntax.highlighting.enable";
     "networking.networkservices" = "networking.knownNetworkServices";
+    "networking.applicationFirewall.allowApps" = "networking.applicationFirewall.allowedApplications";
+    "networking.applicationFirewall.blockApps" = "networking.applicationFirewall.blockedApplications";
     "system.defaults.dock.expose-group-by-app" = "system.defaults.dock.expose-group-apps";
     "homebrew.enableBashIntegration" = "homebrew.bash.integration.enable";
     "homebrew.enableZshIntegration" = "homebrew.zsh.integration.enable";

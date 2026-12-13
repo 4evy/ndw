@@ -30,15 +30,12 @@ in
   ];
 
   options.security.pam.services.sudo_local = {
-    enable = mkDefaultOption lib.types.bool (cfg.text != "") ''
-      Manage /etc/pam.d/sudo_local. Enabled by default when any rules are set.
-    '';
-    text = mkDefaultOption lib.types.lines "" "Additional rules for sudo_local.";
+    enable = mkDefaultOption lib.types.bool (
+      cfg.text != ""
+    ) "Manage `/etc/pam.d/sudo_local` when rules are present.";
+    text = mkDefaultOption lib.types.lines "" "Extra PAM rules for `sudo_local`.";
     touchIdAuth = lib.options.mkEnableOption "Touch ID authentication for sudo";
-    reattach = lib.options.mkEnableOption ''
-      reattaching sudo to the graphical login session so Touch ID can work
-      from tmux or screen
-    '';
+    reattach = lib.options.mkEnableOption "Touch ID in tmux or screen by reattaching sudo to the login session";
     watchIdAuth = lib.options.mkEnableOption "Apple Watch authentication for sudo via pam-watchid";
   };
 
@@ -52,7 +49,7 @@ in
     );
     environment.files."pam.d/sudo_local" = lib.modules.mkIf cfg.enable {
       inherit (cfg) text;
-      known.hashes = map (builtins.hashString "sha256") [
+      known.hashes = lib.lists.map (lib.hashString "sha256") [
         (appleTemplate "#${touchIdRule}")
         (appleTemplate touchIdRule)
         (touchIdRule + "\n")
@@ -61,7 +58,7 @@ in
     system.activation.steps.files.checks = lib.modules.mkIf cfg.enable (
       lib.modules.mkBefore ''
         if ! /usr/bin/grep -Eq '^[[:blank:]]*auth[[:blank:]]+include[[:blank:]]+sudo_local([[:blank:]]|$)' /etc/pam.d/sudo; then
-          printf >&2 'error: /etc/pam.d/sudo does not include sudo_local. Restore the Apple sudo policy before enabling ndw PAM rules.\n'
+          printf >&2 'error: restore Apple’s sudo policy so /etc/pam.d/sudo includes sudo_local\n'
           exit 2
         fi
       ''

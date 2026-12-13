@@ -8,13 +8,10 @@ let
     "system.darwinLabel" = "system.label";
     "system.darwinRevision" = "system.revision";
     "system.configurationRevision" = "system.configuration.revision";
-    "programs.bash.shellAliases" = "programs.bash.shell.aliases";
-    "programs.bash.enableCompletion" = "programs.bash.completion.enable";
-    "programs.zsh.shellAliases" = "programs.zsh.shell.aliases";
-    "programs.zsh.enableCompletion" = "programs.zsh.completion.enable";
     "programs.zsh.shellInit" = "programs.zsh.env.extra";
     "programs.zsh.loginShellInit" = "programs.zsh.profile.extra";
     "programs.zsh.histSize" = "programs.zsh.history.size";
+    "programs.zsh.saveSize" = "programs.zsh.history.save";
     "programs.zsh.histFile" = "programs.zsh.history.path";
     "programs.zsh.enableAutosuggestions" = "programs.zsh.autosuggestion.enable";
     "programs.zsh.enableSyntaxHighlighting" = "programs.zsh.syntax.highlighting.enable";
@@ -39,7 +36,10 @@ let
   };
 in
 {
-  imports = lib.attrsets.mapAttrsToList (
+  imports = [
+    ./shells.nix
+  ]
+  ++ lib.attrsets.mapAttrsToList (
     from: to:
     lib.modules.mkAliasOptionModule (lib.strings.splitString "." from) (lib.strings.splitString "." to)
   ) aliases;

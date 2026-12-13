@@ -84,7 +84,7 @@ family
         relations = [
           (onlyWhen "applications.systemSettings.desktopAndDock.hotCorners.${name}.action" (
             action: action != "-"
-          ) "a corner without an action doesn't use modifier keys")
+          ) "modifier keys require a hot corner action")
         ];
       };
     }

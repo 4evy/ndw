@@ -46,7 +46,7 @@ let
 
   digitalOnly = onlyWhen (option "clock.style") (
     style: style == "Digital"
-  ) "an analog clock doesn't show it";
+  ) "this option requires a digital clock";
 
   # Control Center keeps each module's menu bar state as a bitmask: 2 shown,
   # 8 hidden, 16 Always Show
@@ -231,7 +231,7 @@ in
             canUnset = false;
             verify = {
               open = [ "Clock Options…" ];
-              expect = lib.mapAttrs (_: shown: { ${control} = shown; }) (
+              expect = lib.attrsets.mapAttrs (_: shown: { ${control} = shown; }) (
                 if value.kind == "bool" then
                   {
                     true = 1;
@@ -330,7 +330,7 @@ in
     relations = [
       (onlyWhen (option "fastUserSwitching") (
         shown: shown
-      ) "it's how Fast User Switching shows in the menu bar")
+      ) "this style applies only to the Fast User Switching menu")
     ];
   };
 
@@ -395,7 +395,7 @@ in
       value = enum amounts;
       apply = label: [
         (live.recentItems amounts.${label})
-        "/usr/bin/defaults write com.apple.controlcenter NumberOfRecents -int ${toString amounts.${label}}"
+        "/usr/bin/defaults write com.apple.controlcenter NumberOfRecents -int ${lib.toString amounts.${label}}"
       ];
       canUnset = true;
       control = "recents";
@@ -410,16 +410,7 @@ in
   # current Campo session on build 26A428 does not load
   layout = settingsLib.setting {
     ui = "Menu bar";
-    description = ''
-      Which apps' items show in the menu bar and their order, as arranged by
-      hand, including the Siri app's icon. Legacy Siri and Spotlight state
-      is also captured, but Spotlight's icon has not been verified while the
-      legacy Spotlight agent is unavailable. Save the layout into your
-      configuration with
-      `darwin-settings-capture applications.systemSettings.menuBar.layout <directory>`
-      and set this option to that directory. Control Center's own contents
-      can't be declared.
-    '';
+    description = "Directory containing a snapshot of visible menu bar items and their order.";
     storage = {
       applications = user (groupContainer "group.com.apple.controlcenter") "trackedApplications";
       positions = user (groupContainer "com.apple.MenuBar") "TrailingItemPreferredPositions";
@@ -434,15 +425,15 @@ in
       # Earlier captures lack the Siri app, module, and status menu keys
       encode =
         keys: directory:
-        snapshot.encode (lib.filterAttrs (
+        snapshot.encode (lib.attrsets.filterAttrs (
           name: _:
-          !(builtins.elem name [
+          !(lib.lists.elem name [
             "siriApp"
             "siriModule"
             "spotlightModule"
             "siriStatusMenu"
           ])
-          || builtins.pathExists "${directory}/${name}.plist"
+          || lib.trivial.pathExists "${directory}/${name}.plist"
         ) keys) directory;
     };
     # Group-container writes use file paths, so refresh the preferences cache
@@ -453,7 +444,7 @@ in
       # The Siri app reads visibility when it creates its status item
       (
         context: plan:
-        if context.value == "unset" || builtins.pathExists "${context.value}/siriApp.plist" then
+        if context.value == "unset" || lib.trivial.pathExists "${context.value}/siriApp.plist" then
           restarts "Siri AI" context plan
         else
           plan

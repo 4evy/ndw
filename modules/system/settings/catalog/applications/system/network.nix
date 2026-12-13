@@ -25,7 +25,7 @@ let
       storage = file "${socketfilterfw} --get${readFlag}";
       value = bool;
       apply = on: "${socketfilterfw} --set${flag} ${if on then "on" else "off"} >/dev/null";
-      reads.command = "${socketfilterfw} --get${readFlag} | /usr/bin/grep -qi ${lib.escapeShellArg on} && echo true || echo false";
+      reads.command = "${socketfilterfw} --get${readFlag} | /usr/bin/grep -qi ${lib.strings.escapeShellArg on} && echo true || echo false";
     };
 in
 {

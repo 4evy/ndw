@@ -77,7 +77,7 @@ in
         "Night Shift…"
         "Color temperature"
       ];
-      description = "From less warm (0) to more warm (1).";
+      description = "Night Shift warmth from `0` (coolest) to `1` (warmest).";
       storage = coreBrightness;
       value = numberBetween 0.0 1.0;
       apply =
@@ -136,7 +136,7 @@ in
       relations = [
         (onlyWhen (option "universalControl.allowPointerAndKeyboardToMoveBetweenNearbyDevices") (
           allowed: allowed
-        ) "it's part of moving the pointer and keyboard between devices")
+        ) "connecting at the display edge requires pointer and keyboard sharing")
       ];
     };
   };

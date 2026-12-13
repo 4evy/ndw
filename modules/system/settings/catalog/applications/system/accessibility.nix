@@ -100,7 +100,7 @@ let
       encode =
         keys: font:
         if font == "Default" then
-          [ (ops.delete keys.font) ] ++ lib.optional (keys ? style) (ops.write keys.style 1)
+          [ (ops.delete keys.font) ] ++ lib.lists.optional (keys ? style) (ops.write keys.style 1)
         else
           [
             (ops.write keys.font {
@@ -108,7 +108,7 @@ let
               fontSize = baseSize;
             })
           ]
-          ++ lib.optional (keys ? style) (ops.write keys.style 2);
+          ++ lib.lists.optional (keys ? style) (ops.write keys.style 2);
       decode =
         keys: get:
         let
@@ -122,9 +122,11 @@ let
     type = lib.types.either (lib.types.enum [ "Default" ]) (
       lib.types.submodule {
         options =
-          lib.genAttrs [ "red" "green" "blue" ] (_: lib.mkOption { type = lib.types.numbers.between 0 1; })
+          lib.attrsets.genAttrs [ "red" "green" "blue" ] (
+            _: lib.options.mkOption { type = lib.types.numbers.between 0 1; }
+          )
           // {
-            alpha = lib.mkOption {
+            alpha = lib.options.mkOption {
               type = lib.types.numbers.between 0 1;
               default = 1.0;
             };
@@ -154,7 +156,7 @@ let
             alpha = (color.alpha or 1.0) * 1.0;
           })
         ];
-    fromName = name: if name == "Default" then name else builtins.fromJSON name;
+    fromName = name: if name == "Default" then name else lib.strings.fromJSON name;
   };
 
   # Picking either color marks the pointer as customized
@@ -162,7 +164,7 @@ let
     encode =
       keys: color:
       rgba.encode keys color
-      ++ lib.optional (color != "Default") (ops.write (universalAccess "cursorIsCustomized") true);
+      ++ lib.lists.optional (color != "Default") (ops.write (universalAccess "cursorIsCustomized") true);
   };
 
   modifierMask = {
@@ -311,7 +313,7 @@ let
       ...
     }@args:
     (pageSettings page pageId sheet).control (
-      removeAttrs args [
+      lib.attrsets.removeAttrs args [
         "page"
         "pageId"
         "sheet"
@@ -324,8 +326,8 @@ let
 
   pageSettings =
     pageName: pageId: sheet:
-    page.navigate ([ pageName ] ++ lib.optional (sheet != null) (sheetPath sheet)) (
-      [ pageId ] ++ lib.optional (sheet != null) (sheet.open or "${sheet.id}.infoButton")
+    page.navigate ([ pageName ] ++ lib.lists.optional (sheet != null) (sheetPath sheet)) (
+      [ pageId ] ++ lib.lists.optional (sheet != null) (sheet.open or "${sheet.id}.infoButton")
     );
 
   pageControl =
@@ -480,14 +482,17 @@ in
             "Preferred reading size"
           ];
           storage = universalAccess "FontSizeCategory";
-          value = inDict "global" (enum (lib.genAttrs sizes (size: size)));
+          value = inDict "global" (enum (lib.attrsets.genAttrs sizes (size: size)));
           # unset would reset every app's size too
           canUnset = false;
         };
 
         apps = displaySettings.setting {
           ui = "Text size";
-          description = "A size per app by bundle identifier, or \"Use Preferred Reading Size\".";
+          description = ''
+            Reading size by app bundle ID, or `"Use Preferred Reading
+            Size"`.
+          '';
           storage = universalAccess "FontSizeCategory";
           value = {
             kind = "apps";
@@ -495,8 +500,11 @@ in
             choices = [ "Use Preferred Reading Size" ] ++ sizes;
             examples = [ { "com.apple.mail" = "XL"; } ];
             encode =
-              keys: apps: lib.optional (apps != { }) (ops.mergeDict keys.value (lib.mapAttrs (_: sizeFor) apps));
-            fromName = builtins.fromJSON;
+              keys: apps:
+              lib.lists.optional (apps != { }) (
+                ops.mergeDict keys.value (lib.attrsets.mapAttrs (_: sizeFor) apps)
+              );
+            fromName = lib.strings.fromJSON;
           };
           canUnset = false;
         };
@@ -551,7 +559,7 @@ in
     );
 
     filterIntensity =
-      lib.mapAttrs
+      lib.attrsets.mapAttrs
         (
           _: filter:
           displaySettings.setting {
@@ -559,7 +567,7 @@ in
               "Filter type: ${filter.type}"
               "Intensity"
             ];
-            description = "0 to 1.";
+            description = "Intensity from `0` to `1`.";
             storage = mediaAccessibility filter.key;
             value = numberBetween 0.0 1.0;
           }
@@ -793,7 +801,9 @@ in
 
     systemSpeechLanguage = spokenSettings.setting {
       ui = "System speech language";
-      description = "\"Use System Language\", or a language code such as \"en\" or \"nl\".";
+      description = ''
+        Speech language code or `"Use System Language"`.
+      '';
       storage = user "com.apple.SpeakSelection" "TTSSettingsSystemLanguageOverride";
       value = systemLanguage;
     };
@@ -852,7 +862,10 @@ in
           "Speak selection (i)"
           "Keyboard shortcut"
         ];
-        description = "A key code plus modifier values (⌘ 256, ⇧ 512, ⌥ 2048, ⌃ 4096); the default ⌥Esc is 2101.";
+        description = ''
+          Key code plus modifier values (⌘ 256, ⇧ 512, ⌥ 2048, ⌃
+          4096), such as `2101` for ⌥Esc.
+        '';
         storage = speech "SpokenUIUseSpeakingHotKeyCombo";
         value = numberBetween 0 65535;
       };
@@ -969,11 +982,11 @@ in
               strategy = 2;
             };
           }
-          // lib.listToAttrs (
-            lib.imap0
+          // lib.attrsets.listToAttrs (
+            lib.lists.imap0
               (
                 index: phrase:
-                lib.nameValuePair phrase {
+                lib.attrsets.nameValuePair phrase {
                   speakPhrase = true;
                   strategy = 0;
                   inherit index;
@@ -999,7 +1012,7 @@ in
           "Speak announcements (i)"
           "Delay"
         ];
-        description = "Seconds before an alert is announced.";
+        description = "Seconds to wait before announcing an alert.";
         storage = speech "TalkingAlertsStartDelay";
         value = numberBetween 0.0 60.0;
       };
@@ -1011,7 +1024,7 @@ in
           "Speak item under the pointer (i)"
           "After delay"
         ];
-        description = "Seconds the pointer rests on an item before it's spoken.";
+        description = "Seconds to hover before macOS speaks the item.";
         storage = universalAccess "speakItemUnderMouseAfterDelayTime";
         value = numberBetween 0.0 5.0;
       };
@@ -1101,7 +1114,9 @@ in
 
       textFont = hoverTextSettings.setting {
         ui = "Text font";
-        description = "\"Default\" or the name of a font, e.g. \"Helvetica\".";
+        description = ''
+          Font name or `"Default"` to use the system font.
+        '';
         storage = {
           font = universalAccess "hoverTextFont";
           style = universalAccess "hoverTextFontStyle";
@@ -1147,7 +1162,9 @@ in
           "Hover Typing (i)"
           "Text font"
         ];
-        description = "\"Default\" or the name of a font, e.g. \"Helvetica\".";
+        description = ''
+          Font name or `"Default"` to use the system font.
+        '';
         storage = {
           font = universalAccess "hoverTypingFont";
           style = universalAccess "hoverTypingFontStyle";
@@ -1229,7 +1246,7 @@ in
         encode = keys: enabled: [
           (ops.write keys.enabled enabled)
           (ops.mergeDict keys.hotKeys (
-            lib.genAttrs [ "15" "17" "19" "23" "179" ] (_: {
+            lib.attrsets.genAttrs [ "15" "17" "19" "23" "179" ] (_: {
               inherit enabled;
             })
           ))
@@ -1253,25 +1270,25 @@ in
       value = {
         kind = "modifiers";
         type = lib.types.submodule {
-          options = lib.mapAttrs (
+          options = lib.attrsets.mapAttrs (
             _: _:
-            lib.mkOption {
+            lib.options.mkOption {
               type = lib.types.bool;
               default = false;
             }
           ) modifierMask;
         };
-        choices = lib.attrNames modifierMask;
+        choices = lib.attrsets.attrNames modifierMask;
         examples = [ { control = true; } ];
         encode =
           keys: modifiers:
           let
-            mask = lib.foldl' (
+            mask = lib.lists.foldl' (
               sum: name: sum + (if modifiers.${name} or false then modifierMask.${name} else 0)
-            ) 0 (lib.attrNames modifierMask);
+            ) 0 (lib.attrsets.attrNames modifierMask);
           in
-          map (key: ops.write key mask) (lib.attrValues keys);
-        fromName = builtins.fromJSON;
+          lib.lists.map (key: ops.write key mask) (lib.attrsets.attrValues keys);
+        fromName = lib.strings.fromJSON;
       };
     };
 
@@ -1588,7 +1605,7 @@ in
             "Slow Keys (i)"
             "Acceptance delay"
           ];
-          description = "In milliseconds.";
+          description = "Milliseconds to hold a key before macOS accepts it.";
           storage = universalAccess "slowKeyDelay";
           value = numberBetween 0 5000;
           control = "AXSlider:AX_SLOW_KEYS_DELAY";
@@ -1696,7 +1713,7 @@ in
               };
             }
             //
-              lib.mapAttrs
+              lib.attrsets.mapAttrs
                 (_: action: {
                   inherit action;
                   enabled = true;
@@ -1719,7 +1736,7 @@ in
 
         defaultDwellTime = accessibilityKeyboardSettings.control {
           ui = "Default dwell time";
-          description = "In seconds.";
+          description = "Seconds to dwell before performing the default action.";
           storage = universalAccess "dwellTimeDefaultAction";
           value = numberBetween 0.25 10.0;
           control = "AXIncrementor:AX_DWELL_WAIT_TIME";
@@ -1731,7 +1748,7 @@ in
 
         panelDwellTime = accessibilityKeyboardSettings.control {
           ui = "Panel dwell time";
-          description = "In seconds.";
+          description = "Seconds to dwell on a panel control before activating it.";
           storage = universalAccess "dwellTimeAssistiveControlUI";
           value = numberBetween 0.25 10.0;
           control = "AXIncrementor:AX_DWELL_WAIT_TIME_HOME";
@@ -1743,7 +1760,7 @@ in
 
         dwellMovementTolerance = accessibilityKeyboardSettings.control {
           ui = "Dwell movement tolerance";
-          description = "In points.";
+          description = "Pointer movement allowed during a dwell, in points.";
           storage = universalAccess "dwellTolerance";
           value = numberBetween 0.0 100.0;
           control = "AXIncrementor:AX_DWELL_TOLERANCE";
@@ -1755,7 +1772,7 @@ in
 
         postActionMovementTolerance = accessibilityKeyboardSettings.control {
           ui = "Post-action movement tolerance";
-          description = "In points.";
+          description = "Pointer movement needed to trigger another action, in points.";
           storage = universalAccess "dwellRetriggerTolerance";
           value = numberBetween 0.0 100.0;
           control = "AXIncrementor:AX_DWELL_RETRIGGER_TOLERANCE";
@@ -1767,7 +1784,7 @@ in
 
         fadeAfter = accessibilityKeyboardSettings.setting {
           ui = "Fade after";
-          description = "In seconds.";
+          description = "Seconds before the keyboard fades.";
           storage = universalAccess "dwellHideUITimeout";
           value = numberBetween 1.0 60.0;
         };
@@ -1788,7 +1805,7 @@ in
 
         zoomAfter = accessibilityKeyboardSettings.setting {
           ui = "Zoom after";
-          description = "In seconds.";
+          description = "Seconds to dwell before zooming.";
           storage = universalAccess "dwellTimeZoom";
           value = numberBetween 0.25 10.0;
         };
@@ -1927,7 +1944,7 @@ in
         "Pointer Control"
         "Double-click speed"
       ];
-      description = "The time between the clicks of a double-click, in seconds.";
+      description = "Maximum seconds between clicks in a double-click.";
       storage = global "com.apple.mouse.doubleClickThreshold";
       value = numberBetween 0.15 5.0;
     };
@@ -1937,7 +1954,10 @@ in
         "Pointer Control"
         "Spring-loading speed"
       ];
-      description = "The delay before a folder springs open, in seconds; the slider shows 1 minus the delay.";
+      description = ''
+        Seconds before a folder opens during a drag, equal to one
+        minus the slider value.
+      '';
       storage = global "com.apple.springing.delay";
       value = numberBetween 0.0 2.0;
       control = "AXSlider:AX_SPRING_LOADING_DELAY";
@@ -1963,8 +1983,10 @@ in
           storage = {
             behavior = byHostGlobal "com.apple.trackpad.scrollBehavior";
           }
-          // lib.mapAttrs' (name: key: lib.nameValuePair "${name}Vertical" key) (trackpad "TrackpadScroll")
-          // lib.mapAttrs' (name: key: lib.nameValuePair "${name}Horizontal" key) (
+          // lib.attrsets.mapAttrs' (name: key: lib.attrsets.nameValuePair "${name}Vertical" key) (
+            trackpad "TrackpadScroll"
+          )
+          // lib.attrsets.mapAttrs' (name: key: lib.attrsets.nameValuePair "${name}Horizontal" key) (
             trackpad "TrackpadHorizScroll"
           );
           value = boolKeys {
@@ -2001,7 +2023,7 @@ in
             host = name: byHost (global name);
             tapBehavior =
               value:
-              "/usr/bin/defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int ${toString value}";
+              "/usr/bin/defaults -currentHost write NSGlobalDomain com.apple.mouse.tapBehavior -int ${lib.toString value}";
             noTapDrag = "tap=$(/usr/bin/defaults -currentHost read NSGlobalDomain com.apple.mouse.tapBehavior 2>/dev/null); if [ \"$tap\" = 2 ] || [ \"$tap\" = 3 ]; then ${tapBehavior 1}; fi";
             style =
               {
@@ -2018,7 +2040,7 @@ in
                 threeFingerBluetooth = threeFinger;
                 threeFingerHost = threeFinger;
               }
-              // lib.optionalAttrs threeFinger (lib.genAttrs threeFingerSwipes (_: 0));
+              // lib.attrsets.optionalAttrs threeFinger (lib.attrsets.genAttrs threeFingerSwipes (_: 0));
             threeFingerSwipes = [
               "horizontalBuiltIn"
               "horizontalBluetooth"
@@ -2063,7 +2085,7 @@ in
               "Trackpad Options…"
               "Dragging style"
             ];
-            description = "Off is Use trackpad for dragging turned off.";
+            description = "Dragging gesture, with `Off` disabling trackpad dragging.";
             storage = {
               draggingBuiltIn = (trackpad "Dragging").builtIn;
               draggingBluetooth = (trackpad "Dragging").bluetooth;
@@ -2093,18 +2115,18 @@ in
             relations = [
               (allowedWhen "Without Drag Lock" "applications.systemSettings.trackpad.pointAndClick.tapToClick" (
                 on: on
-              ) "dragging is tap-and-drag")
+              ) "this drag style requires tap to click")
               (allowedWhen "With Drag Lock" "applications.systemSettings.trackpad.pointAndClick.tapToClick" (
                 on: on
-              ) "dragging is tap-and-drag")
+              ) "this drag style requires tap to click")
               (
                 context:
-                lib.optionals (context.value == "Three Finger Drag") (
-                  lib.concatMap
+                lib.lists.optionals (context.value == "Three Finger Drag") (
+                  lib.lists.concatMap
                     (
                       option:
                       conflictsWith (swipes option) (
-                        choice: lib.hasInfix "Three" choice
+                        choice: lib.strings.hasInfix "Three" choice
                       ) "Three Finger Drag takes the three-finger swipes" context
                     )
                     [
@@ -2219,7 +2241,7 @@ in
 
         distanceToEdge = headPointerSettings.setting {
           ui = "Distance to edge";
-          description = "0 to 1; System Settings shows it as a percentage.";
+          description = "Distance as a fraction of the full range (`0` to `1`).";
           storage = universalAccess "headMouseTolerance";
           value = numberBetween 0.0 1.0;
         };
@@ -2263,14 +2285,16 @@ in
 
     language = liveCaptionsSettings.setting {
       ui = "Language";
-      description = "A locale such as \"en-US\" or \"en-GB\".";
+      description = "Language tag for Live Captions, such as `en-US`.";
       storage = accessibility "kAXSLiveCaptionsSelectedLocationPreference";
       value = text;
     };
 
     fontFamily = liveCaptionsSettings.setting {
       ui = "Font family";
-      description = "\"Default\" or the name of a font, e.g. \"Helvetica\".";
+      description = ''
+        Font name or `"Default"` to use the system font.
+      '';
       storage.font = universalAccess "systemTranscriptionTranscriptionViewFont";
       value = fontCodec 32.0;
     };
@@ -2313,7 +2337,7 @@ in
       ui = "Shortcut";
       storage = universalAccess "axShortcutExposedFeatures";
       value = dictSwitches (
-        lib.mapAttrs (_: feature: "feature.${feature}") {
+        lib.attrsets.mapAttrs (_: feature: "feature.${feature}") {
           voiceOver = "voiceOver";
           zoom = "zoom";
           hoverText = "hoverText";
@@ -2368,7 +2392,7 @@ in
           "Voice Control"
           "Language"
         ];
-        description = "A locale such as \"en_US\".";
+        description = "Voice Control locale, such as `en_US`.";
         storage = speechRecognition "DictationIMLocaleIdentifier";
         value = text;
       };
@@ -2378,7 +2402,7 @@ in
           "Voice Control"
           "Microphone"
         ];
-        description = "The microphone's device identifier, as Voice Control stores it.";
+        description = "Device ID of the microphone for Voice Control.";
         storage = speechRecognition "DictationIMMicrophoneIdentifier";
         value = text;
       };
@@ -2463,7 +2487,7 @@ in
 
       durationOfInactivity = switchControlSettings.setting {
         ui = "Duration of inactivity";
-        description = "In seconds.";
+        description = "Idle seconds before Switch Control hides.";
         storage = universalAccess "switchHideUITimeout";
         value = numberBetween 1.0 120.0;
       };
@@ -2553,7 +2577,7 @@ in
 
       holdBeforePerformDuration = switchTimingSettings.control {
         ui = "Hold before perform duration";
-        description = "In seconds.";
+        description = "Seconds to hold the switch before triggering an action.";
         storage = universalAccess "switchMinimumPressDuration";
         value = numberBetween 0.0 10.0;
         control = "AXIncrementor:AX_SWITCH_MIN_DURATION";
@@ -2565,7 +2589,7 @@ in
 
       ignoreSwitchRepeats = switchTimingSettings.control {
         ui = "Ignore switch repeats";
-        description = "In seconds.";
+        description = "Seconds to ignore repeated switch presses.";
         storage = universalAccess "switchCoalescePressesDuration";
         value = numberBetween 0.0 10.0;
         control = "AXIncrementor:AX_SWITCH_COALESCE";
@@ -2577,7 +2601,7 @@ in
 
       holdBeforeRepeatDuration = switchTimingSettings.control {
         ui = "Hold before repeat duration";
-        description = "In seconds.";
+        description = "Seconds to hold the switch before repeating an action.";
         storage = universalAccess "switchHoldBeforeRepeatDuration";
         value = numberBetween 0.0 10.0;
         control = "AXIncrementor:AX_SWITCH_REPEAT_HOLD";
@@ -2601,7 +2625,7 @@ in
 
       autoScanningIntervalInPanels = navigationTimingSettings.control {
         ui = "Auto scanning interval in panels";
-        description = "In seconds.";
+        description = "Seconds between scans of panel items.";
         storage = universalAccess "switchAutoScanPanelInterval";
         value = numberBetween 0.1 10.0;
         control = "AXIncrementor:AX_SWITCH_SCAN_SPEED";
@@ -2613,7 +2637,7 @@ in
 
       autoScanningIntervalInInterface = navigationTimingSettings.control {
         ui = "Auto scanning interval in interface";
-        description = "In seconds.";
+        description = "Seconds between scans of interface elements.";
         storage = universalAccess "switchAutoScanElementInterval";
         value = numberBetween 0.1 10.0;
         control = "AXIncrementor:AX_SWITCH_ELEMENT_SPEED";
@@ -2625,7 +2649,7 @@ in
 
       pauseOnFirstItem = navigationTimingSettings.control {
         ui = "Pause on first item";
-        description = "In seconds.";
+        description = "Seconds to pause on the first item.";
         storage = universalAccess "switchFirstElementDelay";
         value = numberBetween 0.0 10.0;
         control = "AXIncrementor:AX_SWITCH_FIRST_ITEM_DELAY";

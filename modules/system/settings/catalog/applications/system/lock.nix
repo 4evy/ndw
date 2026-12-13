@@ -1,4 +1,4 @@
-{ settingsLib, ... }:
+{ lib, settingsLib, ... }:
 let
   preference = settingsLib.preference toggle;
   page = settingsLib.systemPage "Lock Screen" "com.apple.settings.lockScreen";
@@ -44,7 +44,7 @@ let
       ];
       storage = system "com.apple.PowerManagement" dictionary;
       value = enum displayTimes;
-      apply = time: "/usr/bin/pmset -${source} displaysleep ${toString displayTimes.${time}}";
+      apply = time: "/usr/bin/pmset -${source} displaysleep ${lib.toString displayTimes.${time}}";
       reads = {
         command = live.pmsetValue dictionary "displaysleep";
         values = displayTimes;
@@ -77,7 +77,10 @@ in
       "Show message when locked"
       "Set…"
     ];
-    description = "The message shown on the lock screen and login window. Unset shows none.";
+    description = ''
+      Message on the lock screen and login window, with `"unset"`
+      clearing it.
+    '';
     storage = loginWindow "LoginwindowText";
     value = text;
     verify.expect = {

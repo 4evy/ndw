@@ -57,7 +57,8 @@ let
   fourFingerVertical = gesture "TrackpadFourFingerVertSwipeGesture" "fourFingerVertSwipeGesture";
   threeFingerTap = gesture "TrackpadThreeFingerTapGesture" "threeFingerTapGesture";
 
-  prefixed = prefix: attrs: lib.mapAttrs' (name: lib.nameValuePair "${prefix}${name}") attrs;
+  prefixed =
+    prefix: attrs: lib.attrsets.mapAttrs' (name: lib.attrsets.nameValuePair "${prefix}${name}") attrs;
 
   verticalSwipe =
     {
@@ -92,9 +93,10 @@ let
       relations = [
         (
           context:
-          lib.optionals (context.value != "Off") (
+          lib.lists.optionals (context.value != "Off") (
             conflictsWith (option "moreGestures.${other}") (
-              value: value != "Off" && lib.hasInfix "Four" value != lib.hasInfix "Four" context.value
+              value:
+              value != "Off" && lib.strings.hasInfix "Four" value != lib.strings.hasInfix "Four" context.value
             ) "Mission Control and App Exposé swipe with the same number of fingers" context
           )
         )
@@ -295,10 +297,10 @@ in
       relations = [
         (
           context:
-          lib.optionals (lib.hasInfix "Three" context.value) (
+          lib.lists.optionals (lib.strings.hasInfix "Three" context.value) (
             conflictsWith (option "moreGestures.swipeBetweenFullScreenApplications") (
               fullScreen: fullScreen == "Swipe Left or Right with Three Fingers"
-            ) "both would use the three-finger swipe" context
+            ) "both actions use the same three-finger swipe" context
           )
         )
       ];

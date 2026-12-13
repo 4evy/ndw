@@ -32,7 +32,7 @@ in
 {
   size = setting {
     ui = "Size";
-    description = "Icon size in points.";
+    description = "Dock icon size in points before magnification.";
     storage = stored "float" (dock "tilesize");
     value = numberBetween 16 128;
     behaviors = [ restartsDock ];
@@ -68,13 +68,13 @@ in
         "Magnification"
         "Size"
       ];
-      description = "Magnified icon size in points.";
+      description = "Dock icon size in points on hover.";
       storage = stored "float" (dock "largesize");
       value = numberBetween 16 128;
       behaviors = [ restartsDock ];
       relations = [
         (implies (option "magnification.enabled") true
-          "moving the slider off \"Off\" turns magnification on"
+          "setting a magnified icon size turns on magnification"
         )
       ];
       verify.expect = {
@@ -137,7 +137,7 @@ in
         "Automatically hide and show the Dock"
         "Delay"
       ];
-      description = "Seconds before a hidden Dock appears when the pointer reaches it.";
+      description = "Seconds to wait before showing the hidden Dock.";
       storage = stored "float" (dock "autohide-delay");
       value = numberBetween 0.0 10.0;
       behaviors = [ restartsDock ];
@@ -148,7 +148,7 @@ in
         "Automatically hide and show the Dock"
         "Animation duration"
       ];
-      description = "How long the Dock takes to slide in and out, in seconds; 0 turns the animation off.";
+      description = "Dock animation duration in seconds, with `0` disabling animation.";
       storage = stored "float" (dock "autohide-time-modifier");
       value = numberBetween 0.0 10.0;
       behaviors = [ restartsDock ];
@@ -169,12 +169,7 @@ in
 
   contents = settingsLib.setting {
     ui = "Dock";
-    description = ''
-      The apps on the left of the Dock's separator and the folders and stacks on the right, as
-      arranged in the Dock. Save them into your configuration with
-      `darwin-settings-capture applications.systemSettings.desktopAndDock.dock.contents <directory>`
-      and set this option to that directory. Apps that aren't installed show as question marks.
-    '';
+    description = "Directory containing a snapshot of pinned Dock apps, folders, and stacks.";
     storage = {
       apps = dock "persistent-apps";
       others = dock "persistent-others";

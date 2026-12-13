@@ -21,7 +21,7 @@ in
       ui = "Alert sound";
       storage = global "com.apple.sound.beep.sound";
       value = enum (
-        lib.mapAttrs (_: file: "/System/Library/Sounds/${file}.aiff") {
+        lib.attrsets.mapAttrs (_: file: "/System/Library/Sounds/${file}.aiff") {
           Boop = "Tink";
           Breeze = "Blow";
           Bubble = "Pop";

@@ -73,7 +73,7 @@ in
 
   liquidGlass = setting {
     ui = "Liquid Glass";
-    description = "How tinted Liquid Glass is, from 0 (clear) to 1 (tinted). System Settings defaults to 0.5.";
+    description = "Liquid Glass tint from `0` (clear) to `1` (tinted), normally `0.5`.";
     storage = stored "float" (global "NSGlassTintAmount");
     value = numberBetween 0.0 1.0;
     verify.expect = {
@@ -150,7 +150,7 @@ in
       "Theme"
       "Text highlight color"
     ];
-    description = "The color of selected text. Automatic follows the accent color.";
+    description = "Selection color, with `Automatic` available for the Multicolor accent.";
     storage = global "AppleHighlightColor";
     value = enum {
       Automatic = absent;
@@ -181,7 +181,10 @@ in
       "Theme"
       "Icon & widget style"
     ];
-    description = "The icon and widget style, and whether it's light, dark or automatic. \"unset\" is Default in Light.";
+    description = ''
+      Icon and widget style and appearance, with `"unset"`
+      restoring Default in Light.
+    '';
     storage = global "AppleIconAppearanceTheme";
     value = enum {
       RegularDark = "RegularDark";
@@ -230,11 +233,11 @@ in
     relations = [
       (onlyWhen (option "iconAndWidgetStyle") (
         style:
-        lib.any (prefix: lib.hasPrefix prefix style) [
+        lib.lists.any (prefix: lib.strings.hasPrefix prefix style) [
           "Clear"
           "Tinted"
         ]
-      ) "only the Clear and Tinted styles use it")
+      ) "only Clear and Tinted styles use this color")
     ];
     control = "Icon, widget & Folder color";
     choices = [

@@ -21,10 +21,12 @@ let
   hotKeys = user "com.apple.symbolichotkeys" "AppleSymbolicHotKeys";
 
   shift = shortcuts.modifiers."⇧".flag;
-  modifierMasks = lib.mapAttrs (_: modifier: modifier.flag) shortcuts.modifiers;
+  modifierMasks = lib.attrsets.mapAttrs (_: modifier: modifier.flag) shortcuts.modifiers;
   functionKey = shortcuts.functionFlag;
-  keyCodes = lib.mapAttrs (_: key: key.code) (
-    lib.getAttrs ((lib.genList (i: "F${toString (i + 1)}") 13) ++ arrows) shortcuts.namedKeys
+  keyCodes = lib.attrsets.mapAttrs (_: key: key.code) (
+    lib.attrsets.getAttrs (
+      (lib.lists.genList (i: "F${lib.toString (i + 1)}") 13) ++ arrows
+    ) shortcuts.namedKeys
   );
   arrows = [
     "←"
@@ -44,10 +46,11 @@ let
     fn = functionKey;
   };
 
-  modifierCombinations = lib.foldr (
-    glyph: rest: rest ++ map (combination: [ glyph ] ++ combination) rest
-  ) [ [ ] ] (lib.reverseList (lib.attrNames modifierMasks));
-  ordered = combination: lib.filter (glyph: lib.elem glyph combination) shortcuts.glyphOrder;
+  modifierCombinations = lib.lists.foldr (
+    glyph: rest: rest ++ lib.lists.map (combination: [ glyph ] ++ combination) rest
+  ) [ [ ] ] (lib.lists.reverseList (lib.attrsets.attrNames modifierMasks));
+  ordered =
+    combination: lib.lists.filter (glyph: lib.lists.elem glyph combination) shortcuts.glyphOrder;
 
   off = {
     enabled = false;
@@ -74,12 +77,12 @@ let
     ids: choice:
     let
       keyEntries = key: shifted: {
-        ${toString ids.key} = key;
-        ${toString ids.keyShifted} = shifted;
+        ${lib.toString ids.key} = key;
+        ${lib.toString ids.keyShifted} = shifted;
       };
       modifierEntries = plain: shifted: {
-        ${toString ids.modifier} = plain;
-        ${toString ids.modifierShifted} = shifted;
+        ${lib.toString ids.modifier} = plain;
+        ${lib.toString ids.modifierShifted} = shifted;
       };
     in
     if choice == "-" then
@@ -87,11 +90,11 @@ let
     else if modifierKeys ? ${choice} then
       keyEntries off off
       // modifierEntries (modifier modifierKeys.${choice}) (
-        modifier (builtins.bitOr modifierKeys.${choice} shift)
+        modifier (lib.trivial.bitOr modifierKeys.${choice} shift)
       )
-    else if lib.hasPrefix "fn F" choice then
+    else if lib.strings.hasPrefix "fn F" choice then
       let
-        key = lib.removePrefix "fn " choice;
+        key = lib.strings.removePrefix "fn " choice;
       in
       keyEntries
         (standard [
@@ -108,7 +111,7 @@ let
     else
       let
         inherit (shortcuts.parse choice) modifiers key;
-        mask = shortcuts.modifierMask modifiers + (if lib.elem key arrows then functionKey else 0);
+        mask = shortcuts.modifierMask modifiers + (if lib.lists.elem key arrows then functionKey else 0);
       in
       keyEntries
         (standard [
@@ -119,21 +122,26 @@ let
         (standard [
           65535
           keyCodes.${key}
-          (builtins.bitOr mask shift)
+          (lib.trivial.bitOr mask shift)
         ])
       // modifierEntries off off;
 
-  functionKeys = lib.filter (key: lib.hasPrefix "F" key) (lib.attrNames keyCodes);
+  functionKeys = lib.lists.filter (key: lib.strings.hasPrefix "F" key) (
+    lib.attrsets.attrNames keyCodes
+  );
 
   # macOS sets Show Desktop to fn F11, which System Settings shows as F11
   choices = [
     "-"
   ]
-  ++ lib.attrNames modifierKeys
-  ++ map (key: "fn ${key}") functionKeys
-  ++ lib.concatMap (
-    key: map (combination: lib.concatStrings (ordered combination) + key) modifierCombinations
-  ) (lib.attrNames keyCodes);
+  ++ lib.attrsets.attrNames modifierKeys
+  ++ lib.lists.map (key: "fn ${key}") functionKeys
+  ++ lib.lists.concatMap (
+    key:
+    lib.lists.map (
+      combination: lib.strings.concatStrings (ordered combination) + key
+    ) modifierCombinations
+  ) (lib.attrsets.attrNames keyCodes);
 
   shortcut =
     { ui, ids }:
@@ -143,14 +151,13 @@ let
         ui
       ];
       description = ''
-        "-" for none, a modifier key on its own ("Left Control", "fn", …), or a key with
-        modifiers written as System Settings shows it: "F5", "⌃↑", "⌥⌘F1". "fn F11" is F11 with
-        the function-key flag, the Show Desktop default.
+        Shortcut as shown in System Settings, a modifier alone, or
+        `"-"` to disable.
       '';
       storage = hotKeys;
       value =
         enum (
-          lib.genAttrs choices (choice: {
+          lib.attrsets.genAttrs choices (choice: {
             value = entries ids choice;
           })
         )
@@ -197,7 +204,7 @@ in
 
   displaysHaveSeparateSpaces = switch {
     ui = "Displays have separate Spaces";
-    description = "Takes effect after logging out.";
+    description = "Log out and back in to apply this change.";
     storage = user "com.apple.spaces" "spans-displays";
     value = inverted bool;
     control = "displays-have-separate-spaces";

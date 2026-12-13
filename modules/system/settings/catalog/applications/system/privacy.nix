@@ -23,15 +23,16 @@ let
 
   # A shared rule lets any user unlock the system-wide panes. otherwise only
   # an administrator can
-  systemPreferencesRight =
-    shared:
-    lib.concatStringsSep "; " [
-      "rule=$(/usr/bin/mktemp)"
-      "/usr/bin/security authorizationdb read system.preferences > \"$rule\" 2>/dev/null"
-      "/usr/bin/plutil -replace shared -bool ${lib.boolToString shared} \"$rule\""
-      "/usr/bin/security authorizationdb write system.preferences < \"$rule\" >/dev/null 2>&1"
-      "rm -f \"$rule\""
-    ];
+  systemPreferencesRight = shared: ''
+    (
+      set -e
+      rule=$(/usr/bin/mktemp)
+      trap '/bin/rm -f -- "$rule"' EXIT
+      /usr/bin/security authorizationdb read system.preferences > "$rule"
+      /usr/bin/plutil -replace shared -bool ${lib.trivial.boolToString shared} -- "$rule"
+      /usr/bin/security authorizationdb write system.preferences < "$rule"
+    )
+  '';
 in
 {
   analyticsAndImprovements = {
@@ -68,7 +69,7 @@ in
         "Advanced…"
         "Log out automatically after inactivity"
       ];
-      description = "Minutes of inactivity before logging out; 0 doesn't log out.";
+      description = "Minutes of inactivity before automatic logout, with `0` disabling it.";
       storage = system ".GlobalPreferences" "com.apple.autologout.AutoLogOutDelay";
       value = numberBetween 0 960 // {
         encode = keys: minutes: [ (ops.write keys.value (minutes * 60)) ];

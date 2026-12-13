@@ -20,22 +20,24 @@ let
   dndPreference =
     entry: allowed:
     let
-      q = lib.escapeShellArg;
-      path = ''"$HOME"/${q (lib.removePrefix "~/" domain)}'';
+      q = lib.strings.escapeShellArg;
+      path = ''"$HOME"/${q (lib.strings.removePrefix "~/" domain)}'';
     in
     ''
       (
         set -o pipefail
         f=$(/usr/bin/mktemp) || exit 1
-        trap '/bin/rm -f "$f"' EXIT
+        trap '/bin/rm -f -- "$f"' EXIT
         if ! {
           /usr/bin/defaults export ${path} - |
-            /usr/bin/plutil -extract dnd_prefs raw -o - - |
+            /usr/bin/plutil -extract dnd_prefs raw -expect data -o - -- - |
             /usr/bin/base64 -D > "$f" &&
-            /usr/bin/plutil -replace ${entry} -bool ${lib.boolToString (!allowed)} "$f" &&
-            /usr/bin/defaults write ${path} dnd_prefs -data "$(/usr/bin/xxd -p "$f" | /usr/bin/tr -d '\n')"
+            /usr/bin/plutil -replace ${entry} -bool ${lib.trivial.boolToString (!allowed)} -- "$f" &&
+            data=$(/usr/bin/xxd -p -c 0 < "$f") &&
+            [[ -n $data ]] &&
+            /usr/bin/defaults write ${path} dnd_prefs -data "$data"
         }; then
-          printf '%s\n' ${q "darwin.settings: failed: setting ${entry} in dnd_prefs"} >&2
+          printf '%s\n' ${q "darwin.settings: could not set ${entry} in dnd_prefs"} >&2
           exit 1
         fi
       )

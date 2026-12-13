@@ -17,7 +17,7 @@ let
 
   pmset =
     source: key: value:
-    "/usr/bin/pmset -${source} ${key} ${toString value}";
+    "/usr/bin/pmset -${source} ${key} ${lib.toString value}";
   pmsetBool =
     source: key: enabled:
     pmset source key (if enabled then 1 else 0);
@@ -43,7 +43,7 @@ let
         command = live.pmsetValue sections.${source} "powermode";
         values = modes;
       };
-      control = "AXPopUpButton:energy_mode + ${lib.last ui}";
+      control = "AXPopUpButton:energy_mode + ${lib.lists.last ui}";
       choices = [
         "Automatic"
         "Low Power"

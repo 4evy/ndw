@@ -45,7 +45,7 @@ writeShellApplication {
   ''
   + lib.strings.optionalString (agents != [ ]) ''
     ${functions.equal}
-    ${import ../users/home.nix}
+    ${import ../../users/home.nix}
     home=$(users_home "$user")
     missing=false
     ${lib.strings.concatMapStringsSep "\n" (item: ''

@@ -23,7 +23,7 @@ writeShellApplication {
   };
   text =
     functions.equal
-    + import ../users/home.nix
+    + import ../../users/home.nix
     + ''
       user=${lib.strings.escapeShellArg user}
       uid=$(id --user)

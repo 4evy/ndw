@@ -33,7 +33,7 @@ let
 
     ```nix
     let
-      plist = import ./plist.nix { inherit lib; };
+      plist = import ./. { inherit lib; };
     in
     plist.xml { enabled = true; }
     => "<dict><key>enabled</key><true/></dict>"
@@ -43,25 +43,25 @@ let
   */
   xml =
     value:
-    if lib.isBool value then
+    if lib.trivial.isBool value then
       (if value then "<true/>" else "<false/>")
-    else if lib.isInt value then
-      "<integer>${toString value}</integer>"
+    else if lib.trivial.isInt value then
+      "<integer>${lib.toString value}</integer>"
     # JSON retains float precision that toString would round to six decimals
-    else if lib.isFloat value then
-      "<real>${builtins.toJSON value}</real>"
-    else if lib.isString value then
-      "<string>${lib.escapeXML value}</string>"
-    else if lib.isList value then
-      "<array>${lib.concatMapStrings xml value}</array>"
+    else if lib.trivial.isFloat value then
+      "<real>${lib.strings.toJSON value}</real>"
+    else if lib.strings.isString value then
+      "<string>${lib.strings.escapeXML value}</string>"
+    else if lib.lists.isList value then
+      "<array>${lib.strings.concatMapStrings xml value}</array>"
     # Wallpaper configurations distinguish binary data and real-valued numbers
     else if tagged && value ? _data then
-      "<data>${lib.escapeXML value._data}</data>"
+      "<data>${lib.strings.escapeXML value._data}</data>"
     else if tagged && value ? _real then
-      "<real>${builtins.toJSON value._real}</real>"
+      "<real>${lib.strings.toJSON value._real}</real>"
     else
       "<dict>${
-        lib.concatMapAttrsStringSep "" (k: v: "<key>${lib.escapeXML k}</key>${xml v}") value
+        lib.strings.concatMapAttrsStringSep "" (k: v: "<key>${lib.strings.escapeXML k}</key>${xml v}") value
       }</dict>";
 in
 {
@@ -90,7 +90,7 @@ in
 
     ```nix
     let
-      plist = import ./plist.nix { inherit lib; };
+      plist = import ./. { inherit lib; };
     in
     plist.document true
     => ''<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><true/></plist>''

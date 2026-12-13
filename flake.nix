@@ -12,8 +12,7 @@
             // {
               system = import ./lib/system.nix {
                 lib = self;
-                determinate = inputs.determinate;
-                nixpkgs = inputs.nixpkgs;
+                inherit (inputs) determinate nixpkgs;
                 revision = inputs.self.rev or inputs.self.dirtyRev or null;
               };
             };
@@ -45,7 +44,7 @@
       };
       checks.aarch64-darwin.settings-scripts = settingsScripts;
       apps.aarch64-darwin =
-        lib.genAttrs [ "settings-current" "settings-capture" "settings-apply" ]
+        lib.attrsets.genAttrs [ "settings-current" "settings-capture" "settings-apply" ]
           (name: {
             type = "app";
             program = "${settingsTools}/bin/darwin-${name}";

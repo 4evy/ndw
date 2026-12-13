@@ -1,5 +1,5 @@
 { lib }:
-let
+lib.fixedPoints.fix (finalAttrs: {
   /**
     Declare a typed module option with an explicit default
 
@@ -44,9 +44,6 @@ let
     lib.options.mkOption {
       inherit type default description;
     };
-in
-{
-  inherit mkDefaultOption;
 
   /**
     Declare a nullable module option with a default of `null`
@@ -79,5 +76,5 @@ in
 
     :::
   */
-  mkNullableOption = type: mkDefaultOption (lib.types.nullOr type) null;
-}
+  mkNullableOption = type: finalAttrs.mkDefaultOption (lib.types.nullOr type) null;
+})

@@ -6,14 +6,14 @@ let
     value:
     assert lib.asserts.assertMsg (shellValue.check value)
       "darwin.zsh.mkZstyles: expected a string, path, number, or boolean";
-    if builtins.isBool value then
+    if lib.trivial.isBool value then
       lib.trivial.boolToYesNo value
-    else if builtins.isPath value then
+    else if lib.filesystem.isPath value then
       value
-    else if builtins.isFloat value then
+    else if lib.trivial.isFloat value then
       lib.strings.floatToString value
     else
-      toString value;
+      lib.toString value;
 in
 {
   /**
@@ -70,9 +70,9 @@ in
               name
             ]
             ++ (
-              if builtins.isList value then
-                map scalar value
-              else if builtins.isAttrs value then
+              if lib.lists.isList value then
+                lib.lists.map scalar value
+              else if lib.attrsets.isAttrs value then
                 lib.lists.concatLists (
                   lib.attrsets.mapAttrsToList (key: item: [
                     key

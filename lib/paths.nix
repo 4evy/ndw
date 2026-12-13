@@ -1,5 +1,5 @@
 { lib }:
-let
+lib.fixedPoints.fix (finalAttrs: {
   /**
     Test whether a string is a single file name
 
@@ -33,7 +33,7 @@ let
 
     :::
   */
-  isFileName = name: isRelativeFile name && !lib.strings.hasInfix "/" name;
+  isFileName = name: finalAttrs.isRelativeFile name && !lib.strings.hasInfix "/" name;
 
   /**
     Test whether a string is a relative file path without empty, `.` or `..`
@@ -73,7 +73,4 @@ let
   isRelativeFile =
     name:
     lib.path.subpath.isValid name && name != "." && lib.path.subpath.normalise name == "./${name}";
-in
-{
-  inherit isFileName isRelativeFile;
-}
+})

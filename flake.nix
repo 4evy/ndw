@@ -32,6 +32,14 @@
         darwinSystem = import ./lib/darwin-system.nix { inherit lib; };
       };
       flakeModules.default = ./lib/flake-module.nix;
+      templates.default = {
+        path = ./docs/examples/flake;
+        description = "Minimal ndw configuration for an Apple silicon Mac";
+        welcomeText = ''
+          Replace your-username in flake.nix with the output of id -un.
+          Run nix run github:4evy/ndw -- check --flake .#mac before switching.
+        '';
+      };
       overlays.default = _: prev: {
         darwin-rebuild = prev.callPackage ./rebuild { inherit lib; };
       };

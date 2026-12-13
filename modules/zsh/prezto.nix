@@ -1,5 +1,5 @@
 # Interface adapted from Home Manager
-# https://github.com/nix-community/home-manager/commit/640725978b99076e18e069f6e7d2959124584f8f
+# https://redirect.github.com/nix-community/home-manager/commit/e07373d2912055ee814b53067971ab098ac153d6
 {
   config,
   lib,
@@ -13,7 +13,7 @@ let
 in
 {
   options.programs.zsh.prezto = {
-    enable = lib.options.mkEnableOption "prezto";
+    enable = lib.options.mkEnableOption "Prezto";
 
     package = lib.options.mkPackageOption pkgs "prezto" { default = "zsh-prezto"; };
 
@@ -22,29 +22,23 @@ in
       # See <https://github.com/nix-community/home-manager/issues/2255>
       default = true;
       example = true;
-      description = "Set case-sensitivity for completion, history lookup, etc.";
+      description = "Match case in completions and history searches.";
     };
 
     color =
-      mkDefaultOption (lib.types.nullOr lib.types.bool) true ''
-        Color output (automatically set to `false` on dumb terminals).
-      ''
+      mkDefaultOption (lib.types.nullOr lib.types.bool) true "Use color on terminals that support it."
       // {
         example = false;
       };
 
     pmodule.dirs =
       mkDefaultOption (lib.types.listOf lib.types.path) [ ]
-        "Add additional directories to load prezto modules from.";
+        "Extra directories to search for Prezto modules.";
 
-    extra.config = mkDefaultOption lib.types.lines "" ''
-      Additional commands before Prezto initialization.
-    '';
+    extra.config = mkDefaultOption lib.types.lines "" "Commands to run before Prezto starts.";
 
     extra.modules =
-      mkDefaultOption (lib.types.listOf lib.types.str) [ ] ''
-        Set the Zsh modules to load ({manpage}`zshmodules(1)`).
-      ''
+      mkDefaultOption (lib.types.listOf lib.types.str) [ ] "Zsh modules to load from `zshmodules(1)`."
       // {
         example = [
           "attr"
@@ -53,9 +47,7 @@ in
       };
 
     extra.functions =
-      mkDefaultOption (lib.types.listOf lib.types.str) [ ] ''
-        Set the Zsh functions to load ({manpage}`zshcontrib(1)`).
-      ''
+      mkDefaultOption (lib.types.listOf lib.types.str) [ ] "Zsh functions to load from `zshcontrib(1)`."
       // {
         example = [
           "zargs"
@@ -73,17 +65,15 @@ in
       "utility"
       "completion"
       "prompt"
-    ] "Set the Prezto modules to load (browse modules). The order matters.";
+    ] "Prezto modules in load order.";
 
-    autosuggestions.color = mkNullableOption lib.types.str "Set the query found color." // {
+    autosuggestions.color = mkNullableOption lib.types.str "Color for suggested commands." // {
       example = "fg=blue";
     };
 
     completions.ignored.hosts =
-      mkDefaultOption (lib.types.listOf lib.types.str) [ ] ''
-        Set the entries to ignore in static {file}`/etc/hosts` for
-        host completion.
-      ''
+      mkDefaultOption (lib.types.listOf lib.types.str) [ ]
+        "Hosts in `/etc/hosts` to exclude from completion."
       // {
         example = [
           "0.0.0.0"
@@ -93,122 +83,93 @@ in
 
     editor = {
       keymap =
-        mkDefaultOption
-          (lib.types.nullOr (
-            lib.types.enum [
-              "emacs"
-              "vi"
-            ]
-          ))
-          "emacs"
-          ''
-            Set the key mapping style to `emacs` or `vi`.
-          ''
+        mkDefaultOption (lib.types.nullOr (
+          lib.types.enum [
+            "emacs"
+            "vi"
+          ]
+        )) "emacs" "Key bindings for the line editor."
         // {
           example = "vi";
         };
 
-      dot.expansion = toggle ''
-        Automatically convert `....` to `../..`
-      '';
+      dot.expansion = toggle "Expand `....` to `../..`.";
 
-      prompt.context = toggle "Allow the Zsh prompt context to be shown.";
+      prompt.context = toggle "Show the Zsh context in the prompt.";
     };
 
     git.submodule.ignore =
-      mkNullableOption
-        (lib.types.enum [
-          "dirty"
-          "untracked"
-          "all"
-          "none"
-        ])
-        ''
-          Ignore submodules when they are `dirty`, `untracked`, `all`,
-          or `none`.
-        ''
+      mkNullableOption (lib.types.enum [
+        "dirty"
+        "untracked"
+        "all"
+        "none"
+      ]) "Git submodule changes to ignore."
       // {
         example = "all";
       };
 
     gnu.utility.prefix =
-      mkNullableOption lib.types.str "Set the command prefix on non-GNU systems."
+      mkNullableOption lib.types.str "Prefix for GNU commands on non-GNU systems."
       // {
         example = "g";
       };
 
     history.substring = {
-      found.color = mkNullableOption lib.types.str "Set the query found color." // {
+      found.color = mkNullableOption lib.types.str "Color for a matching history query." // {
         example = "fg=blue";
       };
 
-      not.found.color = mkNullableOption lib.types.str "Set the query not found color." // {
+      not.found.color = mkNullableOption lib.types.str "Color for an unmatched history query." // {
         example = "fg=red";
       };
 
-      globbing.flags = mkNullableOption lib.types.str "Set the search globbing flags.";
+      globbing.flags = mkNullableOption lib.types.str "Globbing flags for history searches.";
     };
 
     mac.os.dash.keyword =
-      mkNullableOption lib.types.str ''
-        Set the keyword used by {command}`mand` to open man pages
-        in Dash.app.
-      ''
+      mkNullableOption lib.types.str "Keyword for `mand` to open manual pages in Dash."
       // {
         example = "manpages";
       };
 
     prompt = {
       theme =
-        mkDefaultOption (lib.types.nullOr lib.types.str) "sorin" ''
-          Set the prompt theme to load. Setting it to `random`
-          loads a random theme. Automatically set to `off` on dumb
-          terminals.
-        ''
+        mkDefaultOption (lib.types.nullOr lib.types.str) "sorin"
+          "Prompt theme, or `random` to choose one on terminals that support themes."
         // {
           example = "pure";
         };
 
       pwd.length =
-        mkNullableOption
-          (lib.types.enum [
-            "short"
-            "long"
-            "full"
-          ])
-          ''
-            Set the working directory prompt display length. By
-            default, it is set to `short`. Set it to `long` (without `~`
-            expansion) for longer or `full` (with `~` expansion) for
-            even longer prompt display.
-          ''
+        mkNullableOption (lib.types.enum [
+          "short"
+          "long"
+          "full"
+        ]) "Length of the working directory path in the prompt."
         // {
           example = "short";
         };
 
-      show.return.val = toggle ''
-        Set the prompt to display the return code along with an
-        indicator for non-zero return codes. This is not supported by all prompts.
-      '';
+      show.return.val = toggle "Show exit codes and flag failures in prompts that support them.";
     };
 
     python = {
-      virtualenv.auto.switch = toggle "Auto switch to Python virtualenv on directory change.";
+      virtualenv.auto.switch = toggle "Switch Python virtual environments when changing directories.";
 
-      virtualenv.initialize = toggle "Automatically initialize virtualenvwrapper if pre-requisites are met.";
+      virtualenv.initialize = toggle "Start virtualenvwrapper when its dependencies are available.";
     };
 
-    ruby.chruby.auto.switch = toggle "Auto switch the Ruby version on directory change.";
+    ruby.chruby.auto.switch = toggle "Switch Ruby versions when changing directories.";
 
     screen = {
-      auto.start.local = toggle "Auto start a session when Zsh is launched in a local terminal.";
+      auto.start.local = toggle "Start a session automatically in local terminals.";
 
-      auto.start.remote = toggle "Auto start a session when Zsh is launched in a SSH connection.";
+      auto.start.remote = toggle "Start a session automatically over SSH.";
     };
 
     ssh.identities =
-      mkDefaultOption (lib.types.listOf lib.types.str) [ ]
-        "Set the SSH identities to load into the agent."
+      mkDefaultOption (lib.types.listOf lib.types.str) [ ] "Identities to load into the SSH agent."
       // {
         example = [
           "id_rsa"
@@ -219,10 +180,8 @@ in
 
     syntax.highlighting = {
       highlighters =
-        mkDefaultOption (lib.types.listOf lib.types.str) [ ] ''
-          Set syntax highlighters. By default, only the main
-          highlighter is enabled.
-        ''
+        mkDefaultOption (lib.types.listOf lib.types.str) [ ]
+          "Syntax highlighters to load alongside the main highlighter."
         // {
           example = [
             "main"
@@ -234,56 +193,56 @@ in
           ];
         };
 
-      styles =
-        mkDefaultOption (lib.types.attrsOf lib.types.str) { } "Set syntax highlighting styles."
-        // {
-          example = {
-            builtin = "bg=blue";
-            command = "bg=blue";
-            function = "bg=blue";
-          };
-        };
-
-      pattern = mkDefaultOption (lib.types.attrsOf lib.types.str) { } "Set syntax pattern styles." // {
+      styles = mkDefaultOption (lib.types.attrsOf lib.types.str) { } "Syntax styles by token type." // {
         example = {
-          "rm*-rf*" = "fg=white,bold,bg=red";
+          builtin = "bg=blue";
+          command = "bg=blue";
+          function = "bg=blue";
         };
       };
+
+      pattern =
+        mkDefaultOption (lib.types.attrsOf lib.types.str) { } "Highlighting styles by pattern."
+        // {
+          example = {
+            "rm*-rf*" = "fg=white,bold,bg=red";
+          };
+        };
     };
 
     terminal = {
-      auto.title = toggle "Auto set the tab and window titles.";
+      auto.title = toggle "Set tab and window titles automatically.";
 
-      window.title.format = mkNullableOption lib.types.str "Set the window title format." // {
+      window.title.format = mkNullableOption lib.types.str "Terminal window title format." // {
         example = "%n@%m: %s";
       };
 
-      tab.title.format = mkNullableOption lib.types.str "Set the tab title format." // {
+      tab.title.format = mkNullableOption lib.types.str "Terminal tab title format." // {
         example = "%m: %s";
       };
 
-      multiplexer.title.format = mkNullableOption lib.types.str "Set the multiplexer title format." // {
-        example = "%s";
-      };
+      multiplexer.title.format =
+        mkNullableOption lib.types.str "Title format for terminal multiplexers."
+        // {
+          example = "%s";
+        };
     };
 
     tmux = {
-      auto.start.local = toggle "Auto start a session when Zsh is launched in a local terminal.";
+      auto.start.local = toggle "Start a session automatically in local terminals.";
 
-      auto.start.remote = toggle "Auto start a session when Zsh is launched in a SSH connection.";
+      auto.start.remote = toggle "Start a session automatically over SSH.";
 
-      iterm.integration = toggle "Integrate with iTerm2.";
+      iterm.integration = toggle "Enable iTerm2 integration.";
 
-      default.session.name = mkNullableOption lib.types.str "Set the default session name." // {
+      default.session.name = mkNullableOption lib.types.str "Name for new sessions." // {
         example = "YOUR DEFAULT SESSION NAME";
       };
     };
 
     utility.safe.ops = toggle ''
-      Enabled safe options. This aliases {command}`cp`,
-      {command}`ln`, {command}`mv` and {command}`rm` so that they
-      prompt before deleting or overwriting files. Set to `no` to
-      disable this safer behavior.
+      Make `cp`, `ln`, `mv`, and `rm` prompt before overwriting or
+      deleting files.
     '';
   };
   config = lib.modules.mkIf (config.programs.zsh.enable && cfg.enable) {

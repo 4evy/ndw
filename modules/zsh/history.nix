@@ -9,6 +9,17 @@ let
   inherit (lib.darwin.options) mkDefaultOption;
   cfg = config.programs.zsh;
   shell = lib.darwin.shell;
+  isShellPath = path: lib.strings.hasPrefix "/" path || lib.strings.hasInfix "$" path;
+  historyDir =
+    if cfg.dot.dir != null && isShellPath cfg.dot.dir then
+      lib.strings.removeSuffix "/" cfg.dot.dir
+    else
+      "$HOME";
+  bindSearch =
+    direction: keys:
+    lib.strings.concatMapStringsSep "\n" (
+      key: "bindkey ${shell.doubleQuote key} history-substring-search-${direction}"
+    ) (lib.lists.toList keys);
   history = {
     APPEND_HISTORY = cfg.history.append;
     HIST_IGNORE_DUPS = cfg.history.ignore.dups;
@@ -24,41 +35,45 @@ let
 in
 {
   options.programs.zsh.history = {
-    append = mkDefaultOption lib.types.bool false "Append history on shell exit.";
-    size = mkDefaultOption lib.types.int 10000 "History entries kept in memory.";
-    save = mkDefaultOption lib.types.int cfg.history.size "History entries saved to disk.";
+    append = mkDefaultOption lib.types.bool false "Append to the history file when Zsh exits.";
+    size = mkDefaultOption lib.types.int 10000 "Maximum history entries to keep in memory.";
+    save = mkDefaultOption lib.types.int cfg.history.size "Maximum history entries to save to disk.";
     path =
-      mkDefaultOption lib.types.str "$HOME/.zsh_history"
-        "History file path. Shell variables are expanded.";
+      mkDefaultOption lib.types.str "${historyDir}/.zsh_history"
+        "Zsh history file, with shell variables expanded at startup.";
     ignore.patterns =
       mkDefaultOption (lib.types.listOf lib.types.str) [ ]
-        "Patterns excluded from history.";
-    ignore.dups = mkDefaultOption lib.types.bool true "Omit immediately repeated commands.";
-    ignore.all.dups = mkDefaultOption lib.types.bool false "Remove older duplicate commands.";
+        "Command patterns to exclude from Zsh history.";
+    ignore.dups = mkDefaultOption lib.types.bool true "Skip consecutive repeats of the same command.";
+    ignore.all.dups =
+      mkDefaultOption lib.types.bool false
+        "Keep only the latest occurrence of a repeated command.";
     duplicates.save.ignore =
       mkDefaultOption lib.types.bool false
-        "Omit duplicate commands when saving history.";
+        "Save only one copy of each command to the history file.";
     duplicates.find.ignore =
       mkDefaultOption lib.types.bool false
-        "Hide duplicates during history searches.";
-    ignore.space = mkDefaultOption lib.types.bool true "Omit commands beginning with a space.";
-    expire.duplicates.first = mkDefaultOption lib.types.bool false "Expire duplicate commands first.";
-    extended = mkDefaultOption lib.types.bool false "Save timestamps with history entries.";
-    share = mkDefaultOption lib.types.bool true "Share history between Zsh sessions.";
+        "Skip duplicates in history searches.";
+    ignore.space = mkDefaultOption lib.types.bool true "Skip commands that start with a space.";
+    expire.duplicates.first =
+      mkDefaultOption lib.types.bool false
+        "Discard duplicates before other history entries.";
+    extended = mkDefaultOption lib.types.bool false "Include timestamps in the history file.";
+    share = mkDefaultOption lib.types.bool true "Share command history across Zsh sessions.";
   };
   options.programs.zsh.history.substring.search = {
     enable = lib.options.mkEnableOption "Zsh history substring search";
     up.keys = mkDefaultOption (lib.types.either lib.types.str (lib.types.listOf lib.types.str)) [
       "^[[A"
-    ] "Keys that search backward.";
+    ] "Keys to search toward older history entries.";
     down.keys = mkDefaultOption (lib.types.either lib.types.str (lib.types.listOf lib.types.str)) [
       "^[[B"
-    ] "Keys that search forward.";
+    ] "Keys to search toward newer history entries.";
   };
   config = mkIf cfg.enable {
     assertions = [
       {
-        assertion = lib.strings.hasPrefix "/" cfg.history.path || lib.strings.hasInfix "$" cfg.history.path;
+        assertion = isShellPath cfg.history.path;
         message = "programs.zsh.history.path must be absolute or contain a shell variable";
       }
     ];
@@ -78,25 +93,13 @@ in
           }
         )}
         HISTFILE=${shell.doubleQuote cfg.history.path}
-        ${pkgs.coreutils}/bin/mkdir --parents -- "$(${pkgs.coreutils}/bin/dirname -- "$HISTFILE")"
+        [[ -d ''${HISTFILE:h} ]] || ${pkgs.coreutils}/bin/mkdir --parents -- "''${HISTFILE:h}"
       '')
       (mkIf cfg.history.substring.search.enable (
         mkOrder 1250 ''
           source ${pkgs.zsh-history-substring-search}/share/zsh-history-substring-search/zsh-history-substring-search.zsh
-          ${shell.commandLines (
-            map (key: [
-              "bindkey"
-              key
-              "history-substring-search-up"
-            ]) (lib.lists.toList cfg.history.substring.search.up.keys)
-          )}
-          ${shell.commandLines (
-            map (key: [
-              "bindkey"
-              key
-              "history-substring-search-down"
-            ]) (lib.lists.toList cfg.history.substring.search.down.keys)
-          )}
+          ${bindSearch "up" cfg.history.substring.search.up.keys}
+          ${bindSearch "down" cfg.history.substring.search.down.keys}
         ''
       ))
     ];

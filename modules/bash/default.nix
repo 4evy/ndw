@@ -1,5 +1,5 @@
 # Interface and initialization adapted from Home Manager
-# https://github.com/nix-community/home-manager/commit/640725978b99076e18e069f6e7d2959124584f8f
+# https://redirect.github.com/nix-community/home-manager/commit/e07373d2912055ee814b53067971ab098ac153d6
 {
   config,
   lib,
@@ -18,7 +18,7 @@ let
       if cfg.history.ignore == [ ] then null else lib.strings.concatStringsSep ":" cfg.history.ignore;
   };
   options = (lib.strings.concatStringsSep "\n") (
-    map (
+    lib.lists.map (
       value:
       lib.strings.escapeShellArgs [
         "shopt"
@@ -59,7 +59,7 @@ in
     environment.files.bashrc.known.macOS = true;
     system.activation.checks = ''
       if /usr/bin/grep -q 'etc/profile.d/nix-daemon.sh' /etc/profile; then
-        printf >&2 'error: remove the nix-daemon.sh snippet from /etc/profile before managing Bash, it overrides the configured session\n'
+        printf >&2 'error: remove the nix-daemon.sh snippet from /etc/profile so Bash can use the configured session\n'
         exit 2
       fi
     '';
@@ -81,8 +81,10 @@ in
         ${shell.exportAll cfg.session.variables}
         :
       fi
-      ${lib.strings.optionalString (cfg.profile.extra != "") ''
+      ${config.environment.shellInit}
+      ${lib.strings.optionalString (config.environment.loginShellInit != "" || cfg.profile.extra != "") ''
         if shopt -q login_shell; then
+          ${config.environment.loginShellInit}
           ${cfg.profile.extra}
           :
         fi

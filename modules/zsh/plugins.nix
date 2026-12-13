@@ -15,25 +15,56 @@ let
   values = lib.types.attrsOf lib.types.str;
   plugin = lib.types.submodule (
     { config, ... }: {
+      imports = [ (lib.modules.mkRenamedOptionModule [ "completions" ] [ "functions" ]) ];
       options = {
         name = lib.options.mkOption {
           type = lib.types.str;
-          description = "Plugin name.";
+          description = "Plugin name used to derive the default script path.";
         };
         src = lib.options.mkOption {
           type = lib.types.path;
-          description = "Plugin source directory.";
+          description = "Root directory of the plugin.";
         };
         file =
           mkDefaultOption lib.types.str "${config.name}.plugin.zsh"
-            "Script to source relative to src.";
-        functions = mkDefaultOption strings [ ] "Additional function directories relative to src.";
+            "Plugin script path relative to `src`.";
+        functions = mkDefaultOption strings [ ] "Extra directories to add to `fpath`, relative to `src`.";
       };
     }
   );
-  paths = lib.lists.concatMap (
-    item: [ (toString item.src) ] ++ map (path: "${item.src}/${path}") item.functions
+  # compinit checks the parent of each fpath entry. Put plugin roots under
+  # an immutable directory, since /nix/store can be group-writable
+  roots = pkgs.linkFarm "zsh-plugins" (
+    lib.lists.imap0 (index: item: {
+      name = lib.toString index;
+      path = item.src;
+    }) cfg.plugins
+  );
+  plugins = lib.lists.imap0 (
+    index: item: item // { src = "${roots}/${lib.toString index}"; }
   ) cfg.plugins;
+  # Discover packaged functions before compinit, even for completion-only plugins
+  pluginPaths =
+    item:
+    let
+      root = lib.strings.escapeShellArg "${item.src}";
+      addFunctionDir =
+        path:
+        let
+          dir = lib.strings.escapeShellArg "${item.src}/${path}";
+        in
+        "if [[ -d ${dir} ]]; then fpath+=(${dir}); fi";
+    in
+    ''
+      path+=(${root})
+      fpath+=(${root})
+      ${addFunctionDir "share/zsh/plugins/${item.name}"}
+      ${addFunctionDir "share/zsh/site-functions"}
+      ${addFunctionDir "share/zsh/vendor-completions"}
+    '';
+  functions = lib.lists.concatMap (
+    item: lib.lists.map (path: "${item.src}/${path}") item.functions
+  ) plugins;
   highlighting = cfg.syntax.highlighting;
   fast = cfg.fast.syntax.highlighting;
   suggestions = cfg.autosuggestion;
@@ -51,44 +82,48 @@ in
 {
   imports = [ ./prezto.nix ];
   options.programs.zsh = {
-    plugins = mkDefaultOption (lib.types.listOf plugin) [ ] "Plugins to source in interactive shells.";
+    plugins =
+      mkDefaultOption (lib.types.listOf plugin) [ ]
+        "Plugins to load in interactive shells, including completion-only plugins.";
     syntax.highlighting = {
       enable = lib.options.mkEnableOption "Zsh syntax highlighting";
       package = lib.options.mkPackageOption pkgs "zsh-syntax-highlighting" { };
-      highlighters = mkDefaultOption strings [ ] "Highlighters to enable. Main is included by default.";
-      styles = mkDefaultOption values { } "Syntax highlighting styles.";
-      patterns = mkDefaultOption values { } "Syntax highlighting patterns.";
+      highlighters = mkDefaultOption strings [ ] "Highlighters to load alongside the main highlighter.";
+      styles = mkDefaultOption values { } "Highlighting styles by token type.";
+      patterns = mkDefaultOption values { } "Patterns to highlight on the command line.";
     };
     fast.syntax.highlighting = {
       enable = lib.options.mkEnableOption "fast Zsh syntax highlighting";
       package = lib.options.mkPackageOption pkgs "zsh-fast-syntax-highlighting" { };
-      theme = lib.darwin.options.mkNullableOption lib.types.str "Theme selected with fast-theme.";
-      settings = mkDefaultOption values { } "Additional FAST_HIGHLIGHT settings.";
+      theme = lib.darwin.options.mkNullableOption lib.types.str "Theme to load with `fast-theme`.";
+      settings = mkDefaultOption values { } "Extra entries for `FAST_HIGHLIGHT`.";
     };
     autosuggestion = {
       enable = lib.options.mkEnableOption "Zsh autosuggestions";
-      highlight = lib.darwin.options.mkNullableOption lib.types.str "Autosuggestion highlighting style.";
+      highlight = lib.darwin.options.mkNullableOption lib.types.str "Style for suggested text.";
       strategy = mkDefaultOption (lib.types.listOf (
         lib.types.enum [
           "history"
           "completion"
           "match_prev_cmd"
         ]
-      )) [ "history" ] "Strategies tried when generating suggestions.";
+      )) [ "history" ] "Suggestion sources in search order.";
     };
     oh.my.zsh = {
       enable = lib.options.mkEnableOption "Oh My Zsh";
       package = lib.options.mkPackageOption pkgs "oh-my-zsh" { };
-      plugins = mkDefaultOption strings [ ] "Oh My Zsh plugins.";
-      custom = mkDefaultOption lib.types.str "" "Custom Oh My Zsh directory.";
-      theme = mkDefaultOption lib.types.str "" "Oh My Zsh theme.";
-      extra.config = mkDefaultOption lib.types.lines "" "Settings loaded before Oh My Zsh.";
+      plugins = mkDefaultOption strings [ ] "Oh My Zsh plugins in load order.";
+      custom = mkDefaultOption lib.types.str "" "Directory for custom Oh My Zsh plugins and themes.";
+      theme = mkDefaultOption lib.types.str "" "Prompt theme for Oh My Zsh.";
+      extra.config = mkDefaultOption lib.types.lines "" "Settings to apply before loading Oh My Zsh.";
     };
     zsh.abbr = {
       enable = lib.options.mkEnableOption "Zsh abbreviations";
       package = lib.options.mkPackageOption pkgs "zsh-abbr" { };
-      abbreviations = mkDefaultOption values { } "Command abbreviations.";
-      global.abbreviations = mkDefaultOption values { } "Abbreviations expanded anywhere in a command.";
+      abbreviations = mkDefaultOption values { } "Abbreviations to expand in command position.";
+      global.abbreviations =
+        mkDefaultOption values { }
+          "Global abbreviations that expand anywhere on the command line.";
     };
   };
   config = mkIf cfg.enable {
@@ -104,14 +139,10 @@ in
     ];
     programs.zsh.syntax.highlighting.highlighters = mkIf highlighting.enable [ "main" ];
     programs.zsh.init.content = lib.modules.mkMerge [
-      (mkIf (cfg.plugins != [ ]) (
+      (mkIf (plugins != [ ]) (
         mkOrder 560 ''
-          path+=(${
-            lib.strings.concatMapStringsSep " " lib.strings.escapeShellArg (
-              map (item: toString item.src) cfg.plugins
-            )
-          })
-          fpath+=(${lib.strings.escapeShellArgs paths})
+          ${lib.strings.concatMapStringsSep "\n" pluginPaths plugins}
+          ${lib.strings.optionalString (functions != [ ]) "fpath+=(${lib.strings.escapeShellArgs functions})"}
         ''
       ))
       (mkIf suggestions.enable (
@@ -127,10 +158,10 @@ in
         mkOrder 800 ''
           ${lib.strings.toShellVars { ZSH = "${omz.package}/share/oh-my-zsh"; }}
           ZSH_CACHE_DIR="''${XDG_CACHE_HOME:-$HOME/.cache}/oh-my-zsh"
-          ${pkgs.coreutils}/bin/mkdir --parents -- "$ZSH_CACHE_DIR"
+          [[ -d $ZSH_CACHE_DIR ]] || ${pkgs.coreutils}/bin/mkdir --parents -- "$ZSH_CACHE_DIR"
           ${omz.extra.config}
           ${variables {
-            plugins = omz.plugins;
+            plugins = if omz.plugins == [ ] then null else omz.plugins;
             ZSH_THEME = if omz.theme == "" then null else omz.theme;
           }}
           ${lib.strings.optionalString (omz.custom != "") "ZSH_CUSTOM=${shell.doubleQuote omz.custom}"}
@@ -138,12 +169,13 @@ in
         ''
       ))
       (mkOrder 900 (
-        shell.commandLines (
-          map (item: [
-            "source"
-            "${item.src}/${item.file}"
-          ]) cfg.plugins
-        )
+        lib.strings.concatMapStringsSep "\n" (
+          item:
+          let
+            file = lib.strings.escapeShellArg "${item.src}/${item.file}";
+          in
+          "if [[ -f ${file} ]]; then source ${file}; fi"
+        ) plugins
       ))
       (mkIf abbreviation.enable (
         mkOrder 920 ''

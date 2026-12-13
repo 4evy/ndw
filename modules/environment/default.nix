@@ -8,6 +8,17 @@ let
   inherit (lib.darwin.options) mkDefaultOption;
   cfg = config.environment;
   shell = lib.darwin.shell;
+  shellPath =
+    value:
+    if lib.types.shellPackage.check value then
+      "/run/current-system/sw${value.shellPath}"
+    else
+      toString value;
+  loginShell = lib.types.addCheck (lib.types.either lib.types.shellPackage lib.types.path) (
+    value:
+    (!lib.attrsets.isDerivation value || lib.types.shellPackage.check value)
+    && lib.strings.match "/[^[:space:][:cntrl:]#]+" (shellPath value) != null
+  );
   sessionFor =
     variables:
     let
@@ -20,40 +31,48 @@ let
       + "\n"
       + shell.exportAll (state variables)
       + "\n"
-      + shell.exportAll (removeAttrs cfg.variables [ "XDG_STATE_HOME" ])
+      + shell.exportAll (lib.attrsets.removeAttrs cfg.variables [ "XDG_STATE_HOME" ])
       + "\n"
-      + shell.exportAll (removeAttrs variables [ "XDG_STATE_HOME" ])
+      + shell.exportAll (lib.attrsets.removeAttrs variables [ "XDG_STATE_HOME" ])
     );
 in
 {
   options.environment = {
-    system.packages = mkDefaultOption (lib.types.listOf lib.types.package) [ ] ''
-      Packages available to every user through the current system.
-      Their application bundles are copied to /Applications/Nix Apps.
-    '';
+    system.packages =
+      mkDefaultOption (lib.types.listOf lib.types.package) [ ]
+        "Packages to install for all users.";
     paths.link =
       mkDefaultOption (lib.types.listOf lib.types.str) [ ]
-        "Package directories linked into the system environment.";
+        "Package directories to link into the system profile.";
     outputs.install =
       mkDefaultOption (lib.types.listOf lib.types.str) [ ]
-        "Additional package outputs installed in the system environment.";
-    profiles = mkDefaultOption (lib.types.listOf lib.types.str) [ ] ''
-      Profiles searched by shells, in PATH order. Shell variables are expanded
-      at initialization. The default user profiles include both the legacy
-      ~/.nix-profile and the XDG state directory's nix/profile.
-    '';
+        "Extra package outputs to include in the system profile.";
+    profiles =
+      mkDefaultOption (lib.types.listOf lib.types.str) [ ]
+        "Profiles in `PATH` order, with shell variables expanded at startup.";
     variables =
       mkDefaultOption lib.darwin.types.shellVariables { }
-        "Session variables shared by Bash and Zsh. Shell variable expansion is supported.";
+        "Environment variables to export in Bash and Zsh.";
     shell.aliases =
       mkDefaultOption (lib.types.attrsOf lib.types.str) { }
-        "Aliases shared by Bash and Zsh.";
+        "Command aliases for both Bash and Zsh.";
+    shellInit =
+      mkDefaultOption lib.types.lines ""
+        "Commands to run after session variables, even in noninteractive shells.";
+    loginShellInit =
+      mkDefaultOption lib.types.lines ""
+        "Shared login commands before shell-specific profile commands.";
     interactiveShellInit =
       mkDefaultOption lib.types.lines ""
-        "Legacy shared Bash and Zsh interactive startup commands, run before completion.";
+        "Shared interactive commands before each shell’s `interactiveShellInit`.";
     shells =
-      mkDefaultOption (lib.types.listOf lib.types.shellPackage) [ ]
-        "Additional login shell packages registered in /etc/shells.";
+      mkDefaultOption (lib.types.listOf loginShell) [ ] ''
+        Login shells to register in `/etc/shells`. Shell packages are installed
+        in the system profile. Use absolute paths for externally managed shells.
+      ''
+      // {
+        example = lib.options.literalExpression ''[ pkgs.zsh "/opt/homebrew/bin/bash" ]'';
+      };
   };
   config = {
     # Use definitions so modules can add paths without dropping the core ones
@@ -86,7 +105,7 @@ in
       XDG_DATA_DIRS = lib.strings.concatMapStringsSep ":" (path: "${path}/share") cfg.profiles;
       XDG_CONFIG_DIRS = lib.strings.concatMapStringsSep ":" (path: "${path}/etc/xdg") cfg.profiles;
       TERMINFO_DIRS = lib.strings.concatStringsSep ":" (
-        map (path: "${path}/share/terminfo") cfg.profiles ++ [ "/usr/share/terminfo" ]
+        lib.lists.map (path: "${path}/share/terminfo") cfg.profiles ++ [ "/usr/share/terminfo" ]
       );
     };
     system.build.environment = pkgs.buildEnv {
@@ -105,11 +124,11 @@ in
     };
     system.build.session = sessionFor { };
     system.build.sessionFor = sessionFor;
-    environment.system.packages = cfg.shells;
+    environment.system.packages = lib.lists.filter lib.types.shellPackage.check cfg.shells;
     environment.files.shells = lib.modules.mkIf (cfg.shells != [ ]) {
       known.macOS = true;
-      text =
-        (lib.strings.concatStringsSep "\n") (
+      text = lib.strings.concatLines (
+        lib.lists.unique (
           [
             "/bin/bash"
             "/bin/csh"
@@ -119,9 +138,9 @@ in
             "/bin/tcsh"
             "/bin/zsh"
           ]
-          ++ map (package: "/run/current-system/sw${package.shellPath}") cfg.shells
+          ++ lib.lists.map shellPath cfg.shells
         )
-        + "\n";
+      );
       known.hashes = [
         # Apple's default /etc/shells
         "9d5aa72f807091b481820d12e693093293ba33c73854909ad7b0fb192c2db193"

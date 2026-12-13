@@ -1,5 +1,5 @@
 # Interface and initialization adapted from Home Manager
-# https://github.com/nix-community/home-manager/commit/640725978b99076e18e069f6e7d2959124584f8f
+# https://redirect.github.com/nix-community/home-manager/commit/e07373d2912055ee814b53067971ab098ac153d6
 {
   config,
   lib,
@@ -10,6 +10,9 @@ let
   inherit (lib.modules) mkIf mkOrder;
   shell = lib.darwin.shell;
   cfg = config.programs.zsh;
+  framework = cfg.oh.my.zsh.enable || cfg.prezto.enable;
+  # Oh My Zsh and Prezto initialize completion at 800 and 850 respectively
+  afterCompletion = if framework then 860 else 580;
   keymaps = {
     emacs = "bindkey -e";
     viins = "bindkey -v";
@@ -17,13 +20,13 @@ let
   };
   functions = pkgs.linkFarm "functions" (
     lib.attrsets.mapAttrsToList (name: text: {
-      inherit name;
+      name = "site-functions/${name}";
       path = pkgs.writeText "function" text;
     }) cfg.site.functions
   );
   paths = lib.lists.concatMap (
     profile:
-    map (suffix: "${profile}${suffix}") [
+    lib.lists.map (suffix: "${profile}${suffix}") [
       "/share/zsh/site-functions"
       "/share/zsh/$ZSH_VERSION/functions"
       "/share/zsh/vendor-completions"
@@ -66,23 +69,21 @@ in
       '')
       (mkIf (cfg.default.keymap != null) (mkOrder 530 keymaps.${cfg.default.keymap}))
       (mkOrder 540 (lib.strings.toShellVars cfg.local.variables))
-      (mkOrder 550 config.environment.interactiveShellInit)
-      (mkOrder 551 cfg.interactiveShellInit)
-      (mkOrder 552 cfg.promptInit)
-      (mkIf (cfg.enableGlobalCompInit && !cfg.oh.my.zsh.enable && !cfg.prezto.enable) (
-        mkOrder 570 cfg.completion.init
-      ))
-      (mkIf cfg.enableBashCompletion (mkOrder 580 "autoload -U bashcompinit && bashcompinit"))
+      (mkIf (cfg.enableGlobalCompInit && !framework) (mkOrder 570 cfg.completion.init))
+      (mkIf cfg.enableBashCompletion (mkOrder afterCompletion "autoload -U bashcompinit && bashcompinit"))
+      (mkOrder (afterCompletion + 10) config.environment.interactiveShellInit)
+      (mkOrder (afterCompletion + 11) cfg.interactiveShellInit)
+      (mkOrder (afterCompletion + 12) cfg.promptInit)
       (mkIf (cfg.site.functions != { }) (
         mkOrder 560 ''
-          fpath=(${functions} $fpath)
+          fpath=(${functions}/site-functions $fpath)
           ${lib.strings.escapeShellArgs (
             [
               "autoload"
               "-Uz"
               "--"
             ]
-            ++ builtins.attrNames cfg.site.functions
+            ++ lib.attrsets.attrNames cfg.site.functions
           )}
         ''
       ))
@@ -110,7 +111,7 @@ in
         zprofile.known.macOS = true;
         zshrc.known.macOS = true;
         zshenv.text = ''
-          if [[ -o rcs ]]; then
+          if [[ -o rcs && -o global_rcs ]]; then
             if [[ -z ''${DARWIN_SESSION:-} ]]${
               lib.strings.optionalString (
                 cfg.session.variables.XDG_STATE_HOME or null != null
@@ -122,6 +123,7 @@ in
               ${shell.exportAll cfg.session.variables}
               :
             fi
+            ${config.environment.shellInit}
             ${cfg.env.extra}
           fi
         '';
@@ -129,9 +131,10 @@ in
           ${lib.strings.concatMapAttrsStringSep "\n" (
             name: value:
             "${name}=${
-              shell.doubleQuote (if builtins.isList value then lib.strings.concatStringsSep ":" value else value)
+              shell.doubleQuote (if lib.lists.isList value then lib.strings.concatStringsSep ":" value else value)
             }"
           ) cfg.variables}
+          ${config.environment.loginShellInit}
           ${cfg.profile.extra}
         '';
         zshrc.text = cfg.init.content;

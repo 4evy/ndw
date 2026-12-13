@@ -52,13 +52,16 @@ lib.darwin.system {
   modules =
     modules
     ++ [
-      {
+      ({ config, ... }: {
         programs.bash.enable = lib.modules.mkDefault true;
         programs.bash.completion.enable = lib.modules.mkDefault false;
         programs.zsh.enable = lib.modules.mkDefault true;
         programs.zsh.enableBashCompletion = lib.modules.mkDefault true;
-        programs.zsh.promptInit = lib.modules.mkDefault "autoload -U promptinit && promptinit && prompt suse && setopt prompt_sp";
-      }
+        # A late fallback prompt would replace the framework's theme
+        programs.zsh.promptInit = lib.modules.mkIf (
+          !config.programs.zsh.oh.my.zsh.enable && !config.programs.zsh.prezto.enable
+        ) (lib.modules.mkDefault "autoload -U promptinit && promptinit && prompt suse && setopt prompt_sp");
+      })
     ]
     ++ lib.lists.optional (inputs != null) { _module.args = { inherit inputs; }; };
   special.args = specialArgs;

@@ -19,6 +19,7 @@
     ./bash
     ./zsh
     ./launchd
+    ./hjem
     ./homebrew
     ./nh
     ./security/pam.nix

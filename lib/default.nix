@@ -17,15 +17,15 @@
   Reference documentation lives above the corresponding definitions, following
   Nixpkgs' documentation-comment convention with inputs, types, and examples.
   Types such as `Setting`, `Codec`, `StorageKey`, and `Plan` describe library
-  records, not Nix language types. See `settings/settings.nix` for their
+  records, not Nix language types. See `settings/default.nix` for their
   contracts
 */
 { lib, settingsScripts }:
 {
-  defaults = import ./defaults/defaults.nix { inherit lib; };
+  defaults = import ./defaults { inherit lib; };
   options = import ./options.nix { inherit lib; };
   paths = import ./paths.nix { inherit lib; };
-  settings = import ./settings/settings.nix { inherit lib settingsScripts; };
+  settings = import ./settings { inherit lib settingsScripts; };
   shell = import ./shell.nix { inherit lib; };
   types = import ./types.nix { inherit lib; };
   zsh = import ./zsh.nix { inherit lib; };

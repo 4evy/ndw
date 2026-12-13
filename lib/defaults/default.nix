@@ -1,6 +1,6 @@
 { lib }:
 let
-  plist = import ../plist/plist.nix { inherit lib; };
+  plist = import ../plist { inherit lib; };
   # Retain toPlist's omission of nulls and module metadata, including in lists
   valueForPlist =
     value:

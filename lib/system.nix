@@ -97,7 +97,7 @@ let
     // checkSpecialArgs (special.args or { });
     modules = [
       "${nixpkgs}/nixos/modules/misc/assertions.nix"
-      ../modules/modules.nix
+      ../modules
       {
         _module.args.determinate = determinate;
         nixpkgs.source = lib.modules.mkDefault nixpkgs;

@@ -31,7 +31,7 @@ in
   };
   config = {
     environment.system.packages = lib.attrsets.attrValues {
-      darwin = pkgs.callPackage ../../rebuild/rebuild.nix {
+      darwin = pkgs.callPackage ../../rebuild {
         inherit lib;
         profile = cfg.profile;
         nixPath = lib.strings.makeBinPath config.environment.profiles;

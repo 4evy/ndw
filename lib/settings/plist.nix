@@ -1,1 +1,1 @@
-import ../plist/plist.nix
+import ../plist

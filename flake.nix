@@ -5,7 +5,7 @@
       lib = inputs.nixpkgs.lib.extend (
         self: _: {
           darwin =
-            import ./lib/lib.nix {
+            import ./lib {
               lib = self;
               inherit settingsScripts;
             }
@@ -21,7 +21,7 @@
       );
       pkgs = import inputs.nixpkgs { system = "aarch64-darwin"; };
       settingsScripts = pkgs.callPackage ./lib/settings/scripts.nix { };
-      darwin = pkgs.callPackage ./rebuild/rebuild.nix { inherit lib; };
+      darwin = pkgs.callPackage ./rebuild { inherit lib; };
       settingsTools = pkgs.callPackage ./lib/settings/tools.nix {
         inherit lib;
         settingsRoot = inputs.self;
@@ -34,7 +34,7 @@
       };
       flakeModules.default = ./lib/flake-module.nix;
       overlays.default = _: prev: {
-        darwin-rebuild = prev.callPackage ./rebuild/rebuild.nix { inherit lib; };
+        darwin-rebuild = prev.callPackage ./rebuild { inherit lib; };
       };
       packages.aarch64-darwin = {
         inherit darwin;

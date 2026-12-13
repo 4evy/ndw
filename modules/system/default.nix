@@ -52,6 +52,7 @@ in
       pkgs.linkFarm cfg.label {
         sw = cfg.build.environment;
         Applications = "${cfg.build.applications}/Applications";
+        Fonts = cfg.build.fonts;
         "applications.json" = cfg.build.applicationManifest;
         etc = cfg.build.files;
         launchd = cfg.build.launchd;

@@ -7,6 +7,7 @@
     ./determinate
     ./system
     ./system/applications.nix
+    ./system/fonts.nix
     ./system/activation.nix
     ./system/boot.nix
     ./environment

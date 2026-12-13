@@ -174,7 +174,7 @@ let
           function
           ;
       };
-      char = unicode: builtins.fromJSON ''"\u${unicode}"'';
+      char = unicode: lib.strings.fromJSON ''"\u${unicode}"'';
       functionKey = code: unicode: key code noCharacter (char unicode) true;
     in
     {
@@ -193,9 +193,14 @@ let
       PageUp = functionKey 116 "F72C";
       PageDown = functionKey 121 "F72D";
     }
-    // lib.listToAttrs (
-      lib.imap1
-        (n: code: lib.nameValuePair "F${toString n}" (functionKey code (lib.toHexString (63236 + n - 1))))
+    // lib.attrsets.listToAttrs (
+      lib.lists.imap1
+        (
+          n: code:
+          lib.attrsets.nameValuePair "F${lib.toString n}" (
+            functionKey code (lib.trivial.toHexString (63236 + n - 1))
+          )
+        )
         [
           122
           120
@@ -246,7 +251,9 @@ let
 
     :::
   */
-  modifierMask = glyphs: lib.foldl' builtins.bitOr 0 (map (glyph: modifiers.${glyph}.flag) glyphs);
+  modifierMask =
+    glyphs:
+    lib.lists.foldl' lib.trivial.bitOr 0 (lib.lists.map (glyph: modifiers.${glyph}.flag) glyphs);
 
   /**
     Parse modifier glyphs followed by one supported key
@@ -281,15 +288,17 @@ let
   parse =
     text:
     let
-      glyph = lib.findFirst (glyph: lib.hasPrefix glyph text) null (lib.attrNames modifiers);
-      rest = parse (lib.removePrefix glyph text);
+      glyph = lib.lists.findFirst (glyph: lib.strings.hasPrefix glyph text) null (
+        lib.attrsets.attrNames modifiers
+      );
+      rest = parse (lib.strings.removePrefix glyph text);
     in
     if glyph != null then
       (if rest == null then null else rest // { modifiers = [ glyph ] ++ rest.modifiers; })
-    else if characterKeyCodes ? ${lib.toLower text} then
+    else if characterKeyCodes ? ${lib.strings.toLower text} then
       {
         modifiers = [ ];
-        key = lib.toLower text;
+        key = lib.strings.toLower text;
       }
     else if namedKeys ? ${text} then
       {
@@ -383,7 +392,7 @@ let
     let
       shortcut = parse text;
       named = namedKeys.${shortcut.key} or null;
-      flags = builtins.bitOr (modifierMask shortcut.modifiers) (
+      flags = lib.trivial.bitOr (modifierMask shortcut.modifiers) (
         if named != null && named.function then functionFlag else 0
       );
     in
@@ -432,14 +441,14 @@ let
     text:
     let
       shortcut = parse text;
-      ordered = lib.filter (glyph: lib.elem glyph shortcut.modifiers) [
+      ordered = lib.lists.filter (glyph: lib.lists.elem glyph shortcut.modifiers) [
         "⌘"
         "⌃"
         "⌥"
         "⇧"
       ];
     in
-    lib.concatMapStrings (glyph: modifiers.${glyph}.equivalent) ordered
+    lib.strings.concatMapStrings (glyph: modifiers.${glyph}.equivalent) ordered
     + (namedKeys.${shortcut.key}.equivalent or shortcut.key);
 
   /**
@@ -474,20 +483,26 @@ let
   fromHotKey =
     parameters:
     let
-      flags = lib.elemAt parameters 2;
-      code = lib.elemAt parameters 1;
-      key = lib.findFirst (name: characterKeyCodes.${name} == code) null (
-        lib.attrNames characterKeyCodes
+      flags = lib.lists.elemAt parameters 2;
+      code = lib.lists.elemAt parameters 1;
+      key = lib.lists.findFirst (name: characterKeyCodes.${name} == code) null (
+        lib.attrsets.attrNames characterKeyCodes
       );
-      named = lib.findFirst (name: namedKeys.${name}.code == code) null (lib.attrNames namedKeys);
-      glyphs = lib.filter (glyph: builtins.bitAnd flags modifiers.${glyph}.flag != 0) glyphOrder;
+      named = lib.lists.findFirst (name: namedKeys.${name}.code == code) null (
+        lib.attrsets.attrNames namedKeys
+      );
+      glyphs = lib.lists.filter (glyph: lib.trivial.bitAnd flags modifiers.${glyph}.flag != 0) glyphOrder;
     in
-    if !lib.isList parameters || lib.length parameters != 3 || !lib.all lib.isInt parameters then
+    if
+      !lib.lists.isList parameters
+      || lib.lists.length parameters != 3
+      || !lib.lists.all lib.trivial.isInt parameters
+    then
       null
     else if key != null then
-      lib.concatStrings glyphs + lib.toUpper key
+      lib.strings.concatStrings glyphs + lib.strings.toUpper key
     else if named != null then
-      lib.concatStrings glyphs + named
+      lib.strings.concatStrings glyphs + named
     else
       null;
 
@@ -523,29 +538,31 @@ let
   fromKeyEquivalent =
     equivalent:
     let
-      characters = lib.stringToCharacters equivalent;
+      characters = lib.strings.stringToCharacters equivalent;
       modifierOf =
         character:
-        lib.findFirst (glyph: modifiers.${glyph}.equivalent == character) null (lib.attrNames modifiers);
+        lib.lists.findFirst (glyph: modifiers.${glyph}.equivalent == character) null (
+          lib.attrsets.attrNames modifiers
+        );
       split =
         list:
-        if lib.length list > 1 && modifierOf (lib.head list) != null then
+        if lib.lists.length list > 1 && modifierOf (lib.lists.head list) != null then
           let
-            rest = split (lib.tail list);
+            rest = split (lib.lists.tail list);
           in
-          rest // { glyphs = [ (modifierOf (lib.head list)) ] ++ rest.glyphs; }
+          rest // { glyphs = [ (modifierOf (lib.lists.head list)) ] ++ rest.glyphs; }
         else
           {
             glyphs = [ ];
-            key = lib.concatStrings list;
+            key = lib.strings.concatStrings list;
           };
       parts = split characters;
-      named = lib.findFirst (name: namedKeys.${name}.equivalent == parts.key) null (
-        lib.attrNames namedKeys
+      named = lib.lists.findFirst (name: namedKeys.${name}.equivalent == parts.key) null (
+        lib.attrsets.attrNames namedKeys
       );
     in
-    lib.concatStrings (lib.filter (glyph: lib.elem glyph parts.glyphs) glyphOrder)
-    + (if named != null then named else lib.toUpper parts.key);
+    lib.strings.concatStrings (lib.lists.filter (glyph: lib.lists.elem glyph parts.glyphs) glyphOrder)
+    + (if named != null then named else lib.strings.toUpper parts.key);
 in
 {
   # Share native key metadata with settings that offer a restricted key menu

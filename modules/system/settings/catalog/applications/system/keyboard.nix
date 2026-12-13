@@ -52,12 +52,11 @@ let
         "Keyboard Shortcuts…"
         category
       ]
-      ++ lib.optional (group != null) group.name
+      ++ lib.lists.optional (group != null) group.name
       ++ [ ui ];
       description = ''
-        false turns the shortcut off and true on while preserving its stored keys, keys such as "⌘⇧S" (⌃⌥⇧⌘
-        and one key: a letter, digit or punctuation of the US layout, Space, Return, Tab, Delete,
-        Escape, an arrow, Home, End, PageUp, PageDown, ForwardDelete or F1–F20) set its keys.
+        Use `true` or `false` to toggle the saved shortcut, or
+        assign new keys such as `⌘⇧S`.
       '';
       storage = hotKeys;
       value = hotKey id;
@@ -73,9 +72,9 @@ let
               "AXButton:Keyboard Shortcuts…"
               "click:${sidebar}"
             ]
-            ++ lib.optional (
+            ++ lib.lists.optional (
               group != null
-            ) "AXDisclosureTriangle:NSOutlineViewDisclosureButtonKey#${toString group.position}";
+            ) "AXDisclosureTriangle:NSOutlineViewDisclosureButtonKey#${lib.toString group.position}";
             # The row shows its keys on a button, between directional isolates
             expect =
               let
@@ -101,21 +100,22 @@ let
   menuKeys =
     app: items:
     let
-      escape = builtins.fromJSON ''"\u001b"'';
+      escape = lib.strings.fromJSON ''"\u001b"'';
       title =
         path:
         let
-          menus = lib.splitString "->" path;
+          menus = lib.strings.splitString "->" path;
         in
-        if lib.length menus == 1 then path else lib.concatMapStrings (menu: escape + menu) menus;
+        if lib.lists.length menus == 1 then
+          path
+        else
+          lib.strings.concatMapStrings (menu: escape + menu) menus;
       # cfprefsd puts a sandboxed app's preferences in its container
-      domain = lib.escapeShellArg (domainOf app);
+      key = user (domainOf app) "NSUserKeyEquivalents";
     in
-    "/usr/bin/defaults write ${domain} NSUserKeyEquivalents -dict "
-    + lib.concatStringsSep " " (
-      lib.mapAttrsToList (
-        path: keys:
-        "${lib.escapeShellArg (title path)} ${lib.escapeShellArg (shortcuts.keyEquivalent keys)}"
+    ops.write key (
+      lib.attrsets.mapAttrs' (
+        path: keys: lib.attrsets.nameValuePair (title path) (shortcuts.keyEquivalent keys)
       ) items
     );
 
@@ -129,7 +129,7 @@ let
       verifiable ? true,
     }:
     rows:
-    lib.mapAttrs (
+    lib.attrsets.mapAttrs (
       _: entry:
       shortcut {
         inherit
@@ -141,21 +141,25 @@ let
         inherit (entry) ui id;
         testKeys =
           "⌃⌥⇧⌘"
-          + lib.elemAt (lib.stringToCharacters "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") (lib.mod entry.id 36);
+          + lib.lists.elemAt (lib.strings.stringToCharacters "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789") (
+            lib.trivial.mod entry.id 36
+          );
       }
     ) rows;
 in
 {
   keyRepeatRate = setting {
     ui = "Key repeat rate";
-    description = "Time between repeats, in 15 ms steps: lower is faster. System Settings offers 120, 90, 60, 30, 12, 6 and 2. Takes effect after logging out.";
+    description = ''
+      Interval between repeats in 15 ms steps, effective at the next login.
+    '';
     storage = global "KeyRepeat";
     value = numberBetween 1 120;
   };
 
   delayUntilRepeat = setting {
     ui = "Delay until repeat";
-    description = "Time before a held key repeats, in 15 ms steps: lower is shorter. System Settings offers 120, 94, 68, 35, 25 and 15. Takes effect after logging out.";
+    description = "Delay before a held key repeats in 15 ms steps, effective at the next login.";
     storage = global "InitialKeyRepeat";
     value = numberBetween 10 120;
   };
@@ -198,9 +202,9 @@ in
     inputSources = inputSettings.setting {
       ui = "All Input Sources";
       description = ''
-        The keyboard layouts and input methods to have, by input source id, e.g.
-        [ "com.apple.keylayout.US" "com.apple.keylayout.ABC" ]; the others are removed.
-        `darwin-settings-current` lists the ones in use.
+        Input source IDs to keep.
+
+        ndw removes all other keyboard layouts and input methods.
       '';
       storage = user "com.apple.HIToolbox" "AppleEnabledInputSources";
       value = strings;
@@ -317,11 +321,11 @@ in
           switchToDesktop1 = row "Switch to Desktop 1" 118;
         }
         // rowsOf (inGroup missionControl 1 "Mission Control" // { verifiable = false; }) (
-          lib.listToAttrs (
-            lib.genList (
+          lib.attrsets.listToAttrs (
+            lib.lists.genList (
               n:
-              lib.nameValuePair "switchToDesktop${toString (n + 2)}" (
-                row "Switch to Desktop ${toString (n + 2)}" (119 + n)
+              lib.attrsets.nameValuePair "switchToDesktop${lib.toString (n + 2)}" (
+                row "Switch to Desktop ${lib.toString (n + 2)}" (119 + n)
               )
             ) 15
           )
@@ -398,13 +402,7 @@ in
           "Keyboard Shortcuts…"
           "Services"
         ];
-        description = ''
-          Services, on or off, or on with keys such as "⌘⇧T", by the id macOS keeps them under:
-          "<app's bundle identifier> - <menu title> - <method>", e.g.
-          { "com.apple.Terminal - New Terminal at Folder - newTerminalAtFolder" = "⌘⇧T"; }.
-          Services left out are left as they are; `darwin-settings-current` lists the ones that were
-          changed in System Settings.
-        '';
+        description = "Shortcut or enabled state by service ID from `darwin-settings-current`.";
         storage = user "pbs" "NSServicesStatus";
         value = {
           kind = "services";
@@ -421,15 +419,15 @@ in
                 else
                   true;
             in
-            if lib.isAttrs stored then lib.mapAttrs (_: choice) stored else null;
+            if lib.attrsets.isAttrs stored then lib.attrsets.mapAttrs (_: choice) stored else null;
           type = lib.types.attrsOf (lib.types.either lib.types.bool shortcuts.type);
           choices = [ ];
           examples = [ { "com.apple.Terminal - New Terminal at Folder - newTerminalAtFolder" = "⌘⇧T"; } ];
           encode =
             keys: services:
-            lib.optional (services != { }) (
+            lib.lists.optional (services != { }) (
               ops.mergeDict keys.value (
-                lib.mapAttrs (
+                lib.attrsets.mapAttrs (
                   _: choice:
                   let
                     on = choice != false;
@@ -442,11 +440,13 @@ in
                       ServicesMenu = on;
                     };
                   }
-                  // lib.optionalAttrs (lib.isString choice) { key_equivalent = shortcuts.keyEquivalent choice; }
+                  // lib.attrsets.optionalAttrs (lib.strings.isString choice) {
+                    key_equivalent = shortcuts.keyEquivalent choice;
+                  }
                 ) services
               )
             );
-          fromName = builtins.fromJSON;
+          fromName = lib.strings.fromJSON;
         };
         # unset would reset every service
         canUnset = false;
@@ -460,14 +460,18 @@ in
           ];
           expect = {
             ${
-              builtins.toJSON { "com.apple.Automator - Create Service - makeNewServiceWithPasteboard" = "⌃⌥⇧⌘S"; }
+              lib.strings.toJSON {
+                "com.apple.Automator - Create Service - makeNewServiceWithPasteboard" = "⌃⌥⇧⌘S";
+              }
             } =
               {
                 "AXCheckBox:Create Service" = 1;
                 "AXButton:⁦⌃⌥⇧⌘S⁩" = { };
               };
             ${
-              builtins.toJSON { "com.apple.Automator - Create Service - makeNewServiceWithPasteboard" = false; }
+              lib.strings.toJSON {
+                "com.apple.Automator - Create Service - makeNewServiceWithPasteboard" = false;
+              }
             } =
               {
                 "AXCheckBox:Create Service" = 0;
@@ -487,11 +491,8 @@ in
               "App Shortcuts"
             ];
             description = ''
-              Keys for menu items, per app by bundle identifier or "All Applications", by the menu
-              item's title; a title in a submenu is written with its menus, "Format->Font->Bold".
-              Keys are written like "⌘⇧S" (see Keyboard Shortcuts…). Each app listed gets exactly
-              these; apps left out keep theirs, e.g.
-              { "com.apple.TextEdit" = { "Make Plain Text" = "⌘⇧T"; }; }.
+              Menu shortcuts by bundle ID or `"All Applications"`,
+              replacing shortcuts only for listed apps.
             '';
             storage = {
               keys = global "NSUserKeyEquivalents" // {
@@ -512,31 +513,42 @@ in
               ];
               encode =
                 keys: apps:
-                lib.optionals (apps != { }) (
-                  lib.mapAttrsToList (app: items: ops.run (menuKeys app items)) apps
+                lib.lists.optionals (apps != { }) (
+                  lib.attrsets.mapAttrsToList menuKeys apps
                   ++ [
-                    (ops.setMembers keys.apps (lib.mapAttrs' (app: _: lib.nameValuePair (domainOf app) true) apps))
+                    (ops.setMembers keys.apps (
+                      lib.attrsets.mapAttrs' (app: _: lib.attrsets.nameValuePair (domainOf app) true) apps
+                    ))
                   ]
                 );
-              fromName = builtins.fromJSON;
+              fromName = lib.strings.fromJSON;
             };
             canUnset = false;
             reads = {
               command = ''
                 printf '{'
-                /usr/bin/defaults read com.apple.universalaccess com.apple.custommenu.apps 2>/dev/null | /usr/bin/tr -d ' ",()' | /usr/bin/grep . | while IFS= read -r app; do
-                  items=$(/usr/bin/defaults export "$app" - | /usr/bin/plutil -extract NSUserKeyEquivalents json -o - - 2>/dev/null) || continue
-                  printf '%s"%s":%s' "$separator" "$app" "$items"; separator=,
+                separator=
+                /usr/bin/defaults export com.apple.universalaccess - |
+                  /usr/bin/plutil -extract 'com\.apple\.custommenu\.apps' json -expect array -o - -- - |
+                  /usr/bin/jq --raw-output0 '.[] | strings' |
+                while IFS= read -r -d "" app; do
+                  case "$app" in ""|.*|-*|*[!a-zA-Z0-9._-]*) continue ;; esac
+                  items=$(/usr/bin/defaults export "$app" - |
+                    /usr/bin/plutil -extract NSUserKeyEquivalents json -expect dictionary -o - -- - 2>/dev/null) || continue
+                  printf '%s"%s":%s' "$separator" "$app" "$items"
+                  separator=,
                 done
                 printf '}'
               '';
-              parse = lib.mapAttrs' (
+              parse = lib.attrsets.mapAttrs' (
                 domain: items:
-                lib.nameValuePair (if domain == "NSGlobalDomain" then "All Applications" else domain) (
-                  lib.mapAttrs' (
+                lib.attrsets.nameValuePair (if domain == "NSGlobalDomain" then "All Applications" else domain) (
+                  lib.attrsets.mapAttrs' (
                     title: equivalent:
-                    lib.nameValuePair (lib.concatStringsSep "->" (
-                      lib.filter (part: part != "") (lib.splitString (builtins.fromJSON ''"\u001b"'') title)
+                    lib.attrsets.nameValuePair (lib.strings.concatStringsSep "->" (
+                      lib.lists.filter (part: part != "") (
+                        lib.strings.splitString (lib.strings.fromJSON ''"\u001b"'') title
+                      )
                     )) (shortcuts.fromKeyEquivalent equivalent)
                   ) items
                 )
@@ -550,7 +562,7 @@ in
               ];
               expect = {
                 ${
-                  builtins.toJSON {
+                  lib.strings.toJSON {
                     "com.apple.TextEdit" = {
                       "Format->Make Plain Text" = "⌃⌥⇧⌘T";
                     };

@@ -1,6 +1,7 @@
 {
   config,
   lib,
+  options,
   pkgs,
   ...
 }:
@@ -16,24 +17,34 @@ in
         default = { };
         internal = true;
       };
-      label = mkDefaultOption lib.types.str "darwin" "Name of the built system.";
-      revision = lib.darwin.options.mkNullableOption lib.types.str "Source revision of this Darwin implementation.";
-      configuration.revision = lib.darwin.options.mkNullableOption lib.types.str "Revision of the configuration flake.";
-      stateVersion = mkDefaultOption lib.types.ints.positive 7 ''
-        Legacy nix-darwin state version exposed to imported modules and
-        recorded in system metadata. It does not change ndw's core defaults.
-      '';
-      primary.user = lib.darwin.options.mkNullableOption lib.types.str "Existing user whose settings and launchd agents are managed.";
+      label = mkDefaultOption lib.types.str "darwin" "Name of the system build in the Nix store.";
+      revision = lib.darwin.options.mkNullableOption lib.types.str "Source revision of ndw.";
+      configuration.revision = lib.darwin.options.mkNullableOption lib.types.str "Source revision of your configuration flake.";
+      stateVersion =
+        mkDefaultOption lib.types.ints.positive 7
+          "Legacy state version for imported modules and system metadata.";
+      primary.user =
+        lib.darwin.options.mkNullableOption lib.darwin.types.accountName "Existing account for user preferences and launch agents."
+        // {
+          apply = _: cfg.primaryUser;
+        };
+      primaryUser = lib.options.mkOption {
+        inherit (options.system.primary.user) type;
+        description = "Alias of {option}`system.primary.user`.";
+      };
       profile =
         mkDefaultOption lib.types.path "/nix/var/nix/profiles/system"
-          "Profile used for system generations.";
+          "Profile path for storing system generations.";
     };
   };
   config = {
+    # Merge at the legacy name so primary.user can override a module's
+    # mkDefault (throw ...) before the alias forces that fallback
+    system.primaryUser = lib.modules.mkAliasAndWrapDefsWithPriority lib.trivial.id options.system.primary.user;
     environment.system.packages = lib.attrsets.attrValues {
       darwin = pkgs.callPackage ../../rebuild {
         inherit lib;
-        profile = cfg.profile;
+        inherit (cfg) profile;
         nixPath = lib.strings.makeBinPath config.environment.profiles;
       };
     };

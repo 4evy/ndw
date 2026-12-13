@@ -5,7 +5,6 @@ let
     "environment.shellAliases" = "environment.shell.aliases";
     "environment.pathsToLink" = "environment.paths.link";
     "environment.extraOutputsToInstall" = "environment.outputs.install";
-    "system.primaryUser" = "system.primary.user";
     "system.darwinLabel" = "system.label";
     "system.darwinRevision" = "system.revision";
     "system.configurationRevision" = "system.configuration.revision";

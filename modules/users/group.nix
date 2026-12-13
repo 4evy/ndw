@@ -6,21 +6,21 @@ in
 {
   options =
     let
-      inherit (lib) mkOption types;
+      inherit (lib) types;
+      inherit (lib.options) mkOption;
     in
     {
-      name = mkDefaultOption types.str name ''
-        The group's name. If undefined, the name of the attribute set
-        will be used.
-      '';
+      name = mkDefaultOption types.str name "Group name, defaulting to the attribute name.";
 
       gid = mkOption {
         type = types.ints.unsigned;
-        description = "The group's GID.";
+        description = "Numeric group ID.";
       };
 
-      members = mkDefaultOption (types.listOf types.str) [ ] "The group's members.";
+      members =
+        mkDefaultOption (types.listOf lib.darwin.types.accountName) [ ]
+          "Account names to include in this group.";
 
-      description = mkDefaultOption types.str "" "The group's description.";
+      description = mkDefaultOption types.str "" "Display description for the group.";
     };
 }

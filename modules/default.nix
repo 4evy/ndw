@@ -20,6 +20,7 @@
     ./zsh
     ./launchd
     ./hjem
+    ./home-manager
     ./homebrew
     ./nh
     ./security/pam.nix

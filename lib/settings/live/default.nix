@@ -8,7 +8,7 @@ let
 in
 import ./display.nix { inherit lib script quietly; }
 // import ./system.nix { inherit lib; }
-// { wallpaper = import ./wallpaper.nix { inherit lib settingsScripts; }; }
+// import ./wallpaper { inherit lib settingsScripts; }
 // {
   inherit (import ./preferences.nix { inherit lib; }) setMembers mergeDict;
 

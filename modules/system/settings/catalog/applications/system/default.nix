@@ -12,7 +12,7 @@ in
   battery = load ./battery.nix;
   menuBar = load ./menu.nix;
   spotlight = load ./spotlight.nix;
-  wallpaper = load ./wallpaper/wallpaper.nix;
+  wallpaper = load ./wallpaper;
   notifications = load ./notifications.nix;
   sound = load ./sound.nix;
   focus = load ./focus.nix;

@@ -16,7 +16,7 @@ let
 
   open = [ "com.apple.systempreferences.general.languageAndRegion" ];
 
-  dictionaries = lib.mapAttrs (_: dictionary: { value = dictionary; });
+  dictionaries = lib.attrsets.mapAttrs (_: dictionary: { value = dictionary; });
 
   # System Settings stores U+202F NARROW NO-BREAK SPACE for a space group
   # separator. labels here use a plain space
@@ -26,15 +26,9 @@ let
   appLanguages =
     id: languages:
     let
-      q = lib.escapeShellArg;
-      domain = q id;
+      key = settingsLib.user id "AppleLanguages";
     in
-    if languages == [ ] then
-      "/usr/bin/defaults delete ${domain} AppleLanguages 2>/dev/null || true"
-    else
-      "/usr/bin/defaults write ${domain} AppleLanguages -array ${
-        lib.concatMapStringsSep " " (l: "-string ${q l}") languages
-      }";
+    if languages == [ ] then ops.delete key else ops.write key languages;
 
   numberSymbols = decimal: group: {
     "0" = decimal;
@@ -46,7 +40,7 @@ in
 {
   preferredLanguages = setting {
     ui = "Preferred Languages";
-    description = "Language tags in order of preference, the first being the primary language, e.g. [ \"en-US\" \"nl-NL\" ].";
+    description = "Language tags in order of preference, starting with the primary language.";
     storage = global "AppleLanguages";
     value = strings;
   };
@@ -54,9 +48,8 @@ in
   region = setting {
     ui = "Region";
     description = ''
-      The locale: the primary language, the region, and optionally the calendar, e.g.
-      "en_NL", "en_US@rg=nlzzzz" (US English with the formats of the Netherlands) or
-      "en_NL@calendar=japanese".
+      Locale with optional region or calendar overrides, such as
+      `en_NL@calendar=japanese`.
     '';
     storage = global "AppleLocale";
     value = text;
@@ -102,7 +95,7 @@ in
       };
     };
     verify = {
-      expect = lib.genAttrs [ "Metric" "US" "UK" ] (system: {
+      expect = lib.attrsets.genAttrs [ "Metric" "US" "UK" ] (system: {
         "AXRadioButton:${system} + Measurement system" = 1;
       });
     };
@@ -113,8 +106,8 @@ in
     storage = global "AppleFirstWeekday";
     value = enum (
       dictionaries (
-        lib.listToAttrs (
-          lib.imap1 (number: day: lib.nameValuePair day { gregorian = number; }) [
+        lib.attrsets.listToAttrs (
+          lib.lists.imap1 (number: day: lib.attrsets.nameValuePair day { gregorian = number; }) [
             "Sunday"
             "Monday"
             "Tuesday"
@@ -138,7 +131,7 @@ in
     storage = global "AppleICUDateFormatStrings";
     value = enum (
       dictionaries (
-        lib.mapAttrs (_: pattern: { "1" = pattern; }) {
+        lib.attrsets.mapAttrs (_: pattern: { "1" = pattern; }) {
           "19/08/2026" = "dd/MM/y";
           "8/19/26" = "M/d/yy";
           "19/8/26" = "d/M/yy";
@@ -179,9 +172,8 @@ in
   applications = setting {
     ui = "Applications";
     description = ''
-      Languages for single apps, by bundle identifier, most preferred first, e.g.
-      { "com.spotify.client" = [ "nl" ]; }. An empty list makes the app follow the system again.
-      Apps left out are left as they are.
+      Preferred languages by app bundle ID, with `[]` restoring
+      the system languages for that app.
     '';
     storage = global "AppleLanguages" // {
       domain = "~/Library/Preferences/<application>";
@@ -191,19 +183,26 @@ in
       type = lib.types.attrsOf (lib.types.listOf lib.types.str);
       choices = [ ];
       examples = [ { "com.example.app" = [ "nl" ]; } ];
-      encode = _: apps: lib.mapAttrsToList (id: languages: ops.run (appLanguages id languages)) apps;
-      fromName = builtins.fromJSON;
+      encode = _: apps: lib.attrsets.mapAttrsToList appLanguages apps;
+      fromName = lib.strings.fromJSON;
     };
     canUnset = false;
     # system services keep copies of the global list, which Language & Region
     # doesn't show
     reads.command = ''
       printf '{'
-      /usr/bin/grep -l AppleLanguages ~/Library/Preferences/*.plist ~/Library/Containers/*/Data/Library/Preferences/*.plist 2>/dev/null | while IFS= read -r file; do
-        id=$(basename "$file" .plist)
-        case "$file" in */Containers/*) [ "$(basename "$(dirname "$(dirname "$(dirname "$(dirname "$file")")")")")" = "$id" ] || continue ;; esac
-        case "$id" in .*) continue ;; esac
-        languages=$(/usr/bin/plutil -extract AppleLanguages json -o - "$file" 2>/dev/null) || continue
+      separator=
+      /usr/bin/grep -l --null -- AppleLanguages ~/Library/Preferences/*.plist \
+        ~/Library/Containers/*/Data/Library/Preferences/*.plist 2>/dev/null |
+      while IFS= read -r -d "" file; do
+        id=''${file##*/}
+        id=''${id%.plist}
+        case "$id" in .*|-*|*[!a-zA-Z0-9._-]*) continue ;; esac
+        case "$file" in
+          */Containers/"$id"/Data/Library/Preferences/*) ;;
+          */Containers/*) continue ;;
+        esac
+        languages=$(/usr/bin/plutil -extract AppleLanguages json -expect array -o - -- "$file" 2>/dev/null) || continue
         /usr/bin/mdfind "kMDItemCFBundleIdentifier == '$id'" | /usr/bin/grep -q '\.app$' || continue
         printf '%s"%s":%s' "$separator" "$id" "$languages"; separator=,
       done

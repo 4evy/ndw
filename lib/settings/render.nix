@@ -1,91 +1,67 @@
 { lib, live }:
 let
-  q = lib.escapeShellArg;
-  inherit (import ./plist.nix { inherit lib; }) xml;
+  q = lib.strings.escapeShellArg;
+  inherit (import ./plist.nix { inherit lib; }) xml document;
 
+  checkDomain = import ../defaults/domain.nix { inherit lib; };
   domain =
     key:
     if key.scope == "system" then
-      q (if lib.hasPrefix "/" key.domain then key.domain else "/Library/Preferences/${key.domain}")
-    else if lib.hasPrefix "~/" key.domain then
-      ''"$HOME"/${q (lib.removePrefix "~/" key.domain)}''
+      q (
+        if lib.strings.hasPrefix "/" key.domain then key.domain else "/Library/Preferences/${key.domain}"
+      )
+    else if lib.strings.hasPrefix "~/" key.domain then
+      ''"$HOME"/${q (lib.strings.removePrefix "~/" key.domain)}''
     else
-      q key.domain;
+      q (checkDomain key.domain);
 
   defaultsFor =
     verb: key: rest:
-    lib.optional key.byHost "-currentHost"
+    lib.lists.optional key.byHost "-currentHost"
     ++ [
       verb
       (domain key)
     ]
-    ++ map q (lib.optional (key.name != null) key.name ++ rest);
+    ++ lib.lists.map q (lib.lists.optional (key.name != null) key.name ++ rest);
 
-  plistType =
-    value:
-    if lib.isBool value then
-      "bool"
-    else if lib.isInt value then
-      "int"
-    else if lib.isFloat value then
-      "float"
-    else if lib.isString value then
-      "string"
-    else if lib.isList value then
-      "array"
-    else if lib.isAttrs value then
-      "dict"
-    else
-      throw "can't store ${builtins.toJSON value} in a preference";
-
-  scalar =
-    value:
-    if lib.isBool value then
-      lib.boolToString value
-    else if lib.isFloat value then
-      builtins.toJSON value
-    else
-      toString value;
-
-  typed =
-    value:
-    if lib.isList value || lib.isAttrs value || lib.isFloat value then
-      [ (xml value) ]
+  # defaults interprets some dictionary keys as type flags. Serialize
+  # complete values as XML, including floats that -float would round
+  writeValues =
+    type: value:
+    if type == null || type == "dict" || type == "array" then
+      [ (document value) ]
+    else if type == "float" then
+      let
+        number = if lib.trivial.isFloat value then lib.strings.toJSON value else lib.toString value;
+      in
+      [ "<real>${lib.strings.escapeXML number}</real>" ]
+    else if type == "array-add" then
+      [ "-array-add" ] ++ lib.lists.map xml value
+    else if type == "dict-add" then
+      [ "-dict-add" ]
+      ++ lib.lists.concatLists (
+        lib.attrsets.mapAttrsToList (k: v: [
+          k
+          (xml v)
+        ]) value
+      )
     else
       [
-        "-${plistType value}"
-        (scalar value)
+        "-${type}"
+        (if lib.trivial.isBool value then lib.trivial.boolToString value else lib.toString value)
       ];
 
-  plistValues =
-    value:
-    if lib.isList value then
-      lib.concatMap typed value
-    else if lib.isAttrs value then
-      lib.concatLists (lib.mapAttrsToList (k: v: [ k ] ++ typed v) value)
-    else
-      [ (scalar value) ];
-
-  defaults = args: "/usr/bin/defaults ${lib.concatStringsSep " " args}";
+  defaults = args: "/usr/bin/defaults ${lib.strings.concatStringsSep " " args}";
 
   # Propagate failures so activation cannot commit a partially applied system
   orReport =
     operation: command:
-    "${command} || { printf '%s\\n' ${q "darwin.settings: ${operation.op} failed for ${operation.key.domain}.${toString operation.key.name}"} >&2; exit 1; }";
+    "${command} || { printf '%s\\n' ${q "darwin.settings: ${operation.op} failed for ${operation.key.domain}.${lib.toString operation.key.name}"} >&2; exit 1; }";
 
   step =
     s:
     if s.op == "write" then
-      let
-        type = if s.key.type != null then s.key.type else plistType s.value;
-        # defaults -float rounds to 32 bits, XML preserves double precision
-        values =
-          if type == "float" then
-            [ "<real>${lib.escapeXML (scalar s.value)}</real>" ]
-          else
-            [ "-${type}" ] ++ plistValues s.value;
-      in
-      orReport s (defaults (defaultsFor "write" s.key values))
+      orReport s (defaults (defaultsFor "write" s.key (writeValues s.key.type s.value)))
 
     else if s.op == "delete" then
       "${defaults (defaultsFor "delete" s.key [ ])} 2>/dev/null || true"
@@ -96,7 +72,7 @@ let
         write = defaults (defaultsFor "write" s.key [ "-int" ]);
       in
       ''
-        current=$(${read} 2>/dev/null || echo ${toString s.absent})
+        current=$(${read} 2>/dev/null || echo ${lib.toString s.absent})
         if [[ $current =~ ^-?[0-9]+$ ]]; then
           # Leading zeroes must not select Bash's octal arithmetic base
           if [[ $current == -* ]]; then
@@ -107,39 +83,54 @@ let
         else
           current=0
         fi
-        ${orReport s "${write} \"$(( (current & ~${toString s.mask}) | ${toString s.bits} ))\""}''
+        ${orReport s "${write} \"$(( (current & ~${lib.toString s.mask}) | ${lib.toString s.bits} ))\""}''
 
     else if s.op == "mergeDict" then
-      if lib.any lib.isAttrs (lib.attrValues s.entries) then
-        if s.key.scope != "user" || s.key.byHost || lib.hasPrefix "~/" s.key.domain then
-          throw "Nested dictionary updates require a plain user preference domain"
+      if
+        lib.lists.any lib.attrsets.isAttrs (lib.attrsets.attrValues s.entries)
+        || lib.lists.any (lib.strings.hasPrefix "-") (lib.attrsets.attrNames s.entries)
+      then
+        if s.key.scope != "user" || s.key.byHost || lib.strings.hasPrefix "~/" s.key.domain then
+          throw "Nested or flag-like dictionary keys require a plain user preference domain"
         else
           orReport s (live.mergeDict s.key.domain s.key.name s.entries)
       else
-        orReport s (defaults (defaultsFor "write" s.key ([ "-dict-add" ] ++ plistValues s.entries)))
+        orReport s (defaults (defaultsFor "write" s.key (writeValues "dict-add" s.entries)))
 
     # defaults can't edit an array in place
     else if s.op == "setMembers" then
-      if s.key.byHost || s.key.scope != "user" || lib.hasPrefix "~/" s.key.domain then
+      if s.key.byHost || s.key.scope != "user" || lib.strings.hasPrefix "~/" s.key.domain then
         throw "setMembers only supports plain user domains, not ${s.key.domain}"
       else
         orReport s (live.setMembers s.key.domain s.key.name s.members)
 
     else if s.op == "restore" then
-      lib.concatStringsSep "\n" [
-        # import only adds and replaces keys
-        "${defaults (defaultsFor "delete" s.key [ ])} 2>/dev/null || true"
-        (orReport s (
-          defaults (
-            lib.optional s.key.byHost "-currentHost"
-            ++ [
-              "import"
-              (domain s.key)
-              (q s.file)
-            ]
-          )
-        ))
-      ]
+      let
+        file = q s.file;
+        write = defaults (defaultsFor "write" s.key [ ]);
+        delete = defaults (defaultsFor "delete" s.key [ ]);
+        path = lib.strings.replaceStrings [ "." ] [ "\\." ] s.key.name;
+      in
+      # Validate before touching preferences. A single write also avoids
+      # losing the original domain if the new value exceeds the argv limit
+      orReport s (
+        if s.key.name == null then
+          ''
+            ( snapshot=$(/usr/bin/plutil -convert xml1 -o - -- ${file}) &&
+              ${write} "$snapshot" )''
+        else
+          ''
+            (
+              if snapshot=$(/usr/bin/plutil -extract ${q path} xml1 -o - -- ${file} 2>/dev/null); then
+                ${write} "$snapshot"
+              elif [[ $(/usr/bin/plutil -convert json -o - -- ${file}) == '{}' ]]; then
+                # Capture uses an empty dictionary for an absent preference
+                ${delete} 2>/dev/null || true
+              else
+                exit 1
+              fi
+            )''
+      )
 
     else if s.op == "run" then
       s.command
@@ -153,7 +144,7 @@ in
     Generate a command exporting a key's whole preference domain to a file
 
     Ignore the key name. `file` is inserted as shell source so callers can use
-    runtime variables. Quote literal paths with `lib.escapeShellArg`
+    runtime variables. Quote literal paths with `lib.strings.escapeShellArg`
 
     # Inputs
 
@@ -190,7 +181,8 @@ in
 
     Write failures exit with status 1. Deletes, notifications, and restarts
     ignore failures. Nested dictionary merges and array membership edits require
-    plain user preference domains. Whole-domain restores delete before importing
+    plain user preference domains. Restores replace only the named key or the
+    whole domain if the name is null
 
     The output has no shebang. Run it with Bash and failure handling such as
     `bash -e`, in the appropriate user or root context
@@ -219,28 +211,28 @@ in
   script =
     plan:
     let
-      ofOp = op: lib.filter (s: s.op == op) plan;
+      ofOp = op: lib.lists.filter (s: s.op == op) plan;
       restarts = ofOp "restart";
-      discarded = process: lib.any (s: s.process == process && s.discard) restarts;
+      discarded = process: lib.lists.any (s: s.process == process && s.discard) restarts;
     in
-    lib.concatStringsSep "\n" (
-      map step (
-        lib.filter (
+    lib.strings.concatStringsSep "\n" (
+      lib.lists.map step (
+        lib.lists.filter (
           s:
-          !(lib.elem s.op [
+          !(lib.lists.elem s.op [
             "notify"
             "restart"
             "afterwards"
           ])
         ) plan
       )
-      ++ map (name: "/usr/bin/notifyutil -p ${q name} 2>/dev/null || true") (
-        lib.unique (map (s: s.name) (ofOp "notify"))
+      ++ lib.lists.map (name: "/usr/bin/notifyutil -p ${q name} 2>/dev/null || true") (
+        lib.lists.unique (lib.lists.map (s: s.name) (ofOp "notify"))
       )
-      ++ map (
+      ++ lib.lists.map (
         process:
-        "/usr/bin/killall ${lib.optionalString (discarded process) "-KILL "}${q process} 2>/dev/null || true"
-      ) (lib.unique (map (s: s.process) restarts))
-      ++ lib.unique (map (s: s.command) (ofOp "afterwards"))
+        "/usr/bin/killall ${lib.strings.optionalString (discarded process) "-KILL "}-- ${q process} 2>/dev/null || true"
+      ) (lib.lists.unique (lib.lists.map (s: s.process) restarts))
+      ++ lib.lists.unique (lib.lists.map (s: s.command) (ofOp "afterwards"))
     );
 }

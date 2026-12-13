@@ -1,7 +1,8 @@
 { lib }:
 let
-  inherit (import ./types.nix { inherit lib; }) shellValue;
-
+  inherit (import ./types.nix { inherit lib; }) shellValue accountName;
+in
+lib.fixedPoints.fix (finalAttrs: {
   /**
     Convert a shell value to a string and enclose it in shell double quotes
 
@@ -44,14 +45,14 @@ let
     let
       # Interpolation copies Nix paths to the store and retains their context
       string =
-        if builtins.isPath value then
+        if lib.filesystem.isPath value then
           "${value}"
-        else if builtins.isBool value then
+        else if lib.trivial.isBool value then
           lib.trivial.boolToString value
-        else if builtins.isFloat value then
+        else if lib.trivial.isFloat value then
           lib.strings.floatToString value
         else
-          toString value;
+          lib.toString value;
     in
     ''"${lib.strings.escape [ "\\" "\"" "`" ] string}"'';
 
@@ -128,8 +129,8 @@ let
     # Keep using the existing Nix installation rather than managing a second one
     export PATH="/nix/var/nix/profiles/default/bin:$PATH"
     if ! nix_bin=$(type -P nix) \
-      && ! nix_bin=$(PATH=${doubleQuote nixPath} type -P nix); then
-      ${fail "error: cannot find an existing Nix installation"}
+      && ! nix_bin=$(PATH=${finalAttrs.doubleQuote nixPath} type -P nix); then
+      ${finalAttrs.fail "error: cannot find an existing Nix installation"}
     fi
     nix_bin=$(readlink --canonicalize-existing -- "$nix_bin")
     PATH="$(dirname -- "$nix_bin"):$PATH"
@@ -174,7 +175,9 @@ let
       args:
       lib.strings.escapeShellArgs (
         # Older Nixpkgs escapers stringify local paths without copying them
-        map (arg: if builtins.isPath arg && !lib.strings.isStorePath arg then "${arg}" else arg) args
+        lib.lists.map (
+          arg: if lib.filesystem.isPath arg && !lib.strings.isStorePath arg then "${arg}" else arg
+        ) args
       )
     ) (lib.lists.filter (args: args != [ ]) commands);
 
@@ -189,7 +192,7 @@ let
     # Inputs
 
     `user`
-    : Nonempty account name, resolved on the machine running the command
+    : Account short name, resolved on the machine running the command
 
     `args`
     : Nonempty argument list starting with the command to execute
@@ -212,34 +215,30 @@ let
   */
   asUser =
     user: args:
-    assert lib.asserts.assertMsg (
-      builtins.isString user && user != ""
-    ) "darwin.shell.asUser: expected a nonempty account name";
+    assert lib.asserts.assertMsg (accountName.check user)
+      "darwin.shell.asUser: expected an account short name";
     assert lib.asserts.assertMsg (
       args != [ ]
     ) "darwin.shell.asUser: expected a nonempty command argument list";
-    let
-      command = args: commandLines [ args ];
-    in
-    ''/bin/launchctl asuser "$(${
-      command [
-        "/usr/bin/id"
-        "-u"
-        "--"
-        user
-      ]
-    })" ${
-      command (
+    # Keep this a single command for callers using exec. A substitution
+    # inside launchctl's arguments would hide a failed UID lookup
+    finalAttrs.commandLines [
+      (
         [
-          "/usr/bin/sudo"
-          "--non-interactive"
-          "--set-home"
-          "--user=${user}"
-          "--"
+          "/bin/sh"
+          "-c"
+          ''
+            uid=$(/usr/bin/id -u -- "$1") || exit 1
+            shift
+            exec /bin/launchctl asuser "$uid" /usr/bin/sudo --non-interactive \
+              --set-home --user="#$uid" -- "$@"
+          ''
+          "darwin-as-user"
+          user
         ]
         ++ args
       )
-    }'';
+    ];
 
   /**
     Generate a shell conditional that prints an error and exits with status 2
@@ -277,7 +276,7 @@ let
   */
   failIf = condition: message: ''
     if ${condition}; then
-      ${fail "error: ${message}"}
+      ${finalAttrs.fail "error: ${message}"}
     fi
   '';
 
@@ -320,14 +319,14 @@ let
   mkAliases =
     flags:
     assert lib.asserts.assertMsg (
-      builtins.isList flags && lib.lists.all builtins.isString flags
+      lib.lists.isList flags && lib.lists.all lib.strings.isString flags
     ) "darwin.shell.mkAliases: flags must be a list of strings";
     lib.strings.concatMapAttrsStringSep "\n" (
       name: value:
       assert lib.asserts.assertMsg (
         name != "" && !lib.strings.hasInfix "=" name
       ) "darwin.shell.mkAliases: alias names must be nonempty and must not contain '='";
-      assert lib.asserts.assertMsg (builtins.isString value)
+      assert lib.asserts.assertMsg (lib.strings.isString value)
         "darwin.shell.mkAliases: alias ${lib.strings.escapeNixString name} must have a string value";
       lib.strings.escapeShellArgs (
         [ "alias" ]
@@ -380,19 +379,7 @@ let
       name: value:
       assert lib.asserts.assertMsg (lib.strings.isValidPosixName name)
         "darwin.shell.exportAll: ${lib.strings.escapeNixString name} is not a valid shell variable name";
-      builtins.addErrorContext "while exporting shell variable ${lib.strings.escapeNixString name}" "export ${name}=${doubleQuote value}"
+      lib.debug.addErrorContext "while exporting shell variable ${lib.strings.escapeNixString name}" "export ${name}=${finalAttrs.doubleQuote value}"
 
     ) (lib.attrsets.filterAttrs (_: value: value != null) variables);
-in
-{
-  inherit
-    doubleQuote
-    fail
-    nixEnvironment
-    commandLines
-    asUser
-    failIf
-    mkAliases
-    exportAll
-    ;
-}
+})

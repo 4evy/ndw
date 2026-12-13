@@ -1,5 +1,5 @@
 { lib }:
-let
+lib.fixedPoints.fix (finalAttrs: {
   /**
     Module option type for values accepted by `lib.darwin.shell.doubleQuote`
 
@@ -34,9 +34,16 @@ let
       "bool"
     ] lib.types
   );
-in
-{
-  inherit shellValue;
+
+  # id accepts a bare UID, sudo accepts #UID and dscl interprets path
+  # components. Require a short name with the same meaning to all three
+  accountName = lib.types.addCheck lib.types.nonEmptyStr (
+    name:
+    lib.strings.match "[^#/:[:space:][:cntrl:]-][^/:[:space:][:cntrl:]]*" name != null
+    && lib.strings.match "[+]?[0-9]+" name == null
+    && name != "."
+    && name != ".."
+  );
 
   /**
     Module option type for shell variables with POSIX names and nullable
@@ -65,7 +72,7 @@ in
 
     :::
   */
-  shellVariables = lib.types.addCheck (lib.types.lazyAttrsOf (lib.types.nullOr shellValue)) (
-    values: lib.lists.all lib.strings.isValidPosixName (builtins.attrNames values)
-  );
-}
+  shellVariables = lib.types.addCheck (lib.types.lazyAttrsOf (
+    lib.types.nullOr finalAttrs.shellValue
+  )) (values: lib.lists.all lib.strings.isValidPosixName (lib.attrsets.attrNames values));
+})

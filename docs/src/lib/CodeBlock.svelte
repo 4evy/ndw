@@ -2,7 +2,7 @@
   import { MediaQuery } from 'svelte/reactivity';
   import { ChevronDown, SquareTerminal, WrapText } from '@lucide/svelte';
   import nix from 'simple-icons/icons/nixos.svg?url';
-  import { Button } from '$lib/components/ui/button';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import type { Code } from './docs';
   import Copy from './Copy.svelte';
 

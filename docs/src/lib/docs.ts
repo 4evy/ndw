@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { resolve } from '$app/paths';
 import starter from '../../examples/flake/flake.nix?raw';
 import shortcuts from '../../examples/shortcuts.nix?raw';
 import yabaiDesktop from '../../examples/yabai/default.nix?raw';
@@ -1950,7 +1950,7 @@ export function sourceURL(article: Article) {
 }
 
 export function path(slug: string) {
-  return slug ? `${base}/${slug}/` : `${base}/`;
+  return resolve(slug ? `${slug}/` : '');
 }
 
 // Guide prose supports inline code and links between pages

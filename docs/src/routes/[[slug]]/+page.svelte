@@ -20,16 +20,16 @@
   } from '@lucide/svelte';
   import logo from '../../../../.github/logo.svg?no-inline';
   import github from 'simple-icons/icons/github.svg?url';
-  import { Kbd } from '$lib/components/ui/kbd';
-  import { Button } from '$lib/components/ui/button';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import Introduction from '$lib/Introduction.svelte';
-  import Navigation from '$lib/Navigation.svelte';
-  import Reference from '$lib/Reference.svelte';
-  import CodeBlock from '$lib/CodeBlock.svelte';
-  import Copy from '$lib/Copy.svelte';
-  import Theme from '$lib/Theme.svelte';
-  import SearchDialog from '$lib/Search.svelte';
+  import { Kbd } from '#lib/components/ui/kbd/index.ts';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import * as Dialog from '#lib/components/ui/dialog/index.ts';
+  import Introduction from '#lib/Introduction.svelte';
+  import Navigation from '#lib/Navigation.svelte';
+  import Reference from '#lib/Reference.svelte';
+  import CodeBlock from '#lib/CodeBlock.svelte';
+  import Copy from '#lib/Copy.svelte';
+  import Theme from '#lib/Theme.svelte';
+  import SearchDialog from '#lib/Search.svelte';
   import {
     articles,
     titleBySlug,
@@ -40,8 +40,8 @@
     anchor,
     inline,
     asMarkdown
-  } from '$lib/docs';
-  import { pageIcon } from '$lib/icons';
+  } from '#lib/docs.ts';
+  import { pageIcon } from '#lib/icons.ts';
   import type { PageProps } from './$types';
 
   let { data }: PageProps = $props();

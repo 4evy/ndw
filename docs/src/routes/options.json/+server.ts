@@ -1,4 +1,4 @@
-import { withExamples } from '$lib/server/examples';
+import { withExamples } from '#lib/server/examples.ts';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 

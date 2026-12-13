@@ -8,8 +8,8 @@
     SearchX,
     CornerDownLeft
   } from '@lucide/svelte';
-  import * as Dialog from '$lib/components/ui/dialog';
-  import { Kbd } from '$lib/components/ui/kbd';
+  import * as Dialog from '#lib/components/ui/dialog/index.ts';
+  import { Kbd } from '#lib/components/ui/kbd/index.ts';
   import { articles, path, anchor, titleBySlug } from './docs';
   import { pageIcon } from './icons';
   import {

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { Check, Copy, ClipboardX } from '@lucide/svelte';
-  import { Button } from '$lib/components/ui/button';
+  import { Button } from '#lib/components/ui/button/index.ts';
   import { onDestroy } from 'svelte';
 
   let {

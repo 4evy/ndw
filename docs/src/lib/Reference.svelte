@@ -3,8 +3,8 @@
   import { page } from '$app/state';
   import { afterNavigate, replaceState } from '$app/navigation';
   import { Search, ChevronDown, X, SearchX, ListFilter } from '@lucide/svelte';
-  import { Button } from '$lib/components/ui/button';
-  import { Kbd } from '$lib/components/ui/kbd';
+  import { Button } from '#lib/components/ui/button/index.ts';
+  import { Kbd } from '#lib/components/ui/kbd/index.ts';
   import {
     loadOptions,
     matches,
@@ -62,7 +62,7 @@
   function filter(value: string, group = category) {
     query = value;
     category = group;
-    const url = new URL(page.url);
+    const url = new URL(page.url.href);
     url.hash = '';
     url.searchParams.delete('examples');
     for (const [key, term] of [

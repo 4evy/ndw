@@ -1,6 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { createHighlighter } from 'shiki';
-import { articles, samples } from '$lib/docs';
+import { articles, samples } from '#lib/docs.ts';
 import type { PageServerLoad } from './$types';
 
 export const prerender = true;

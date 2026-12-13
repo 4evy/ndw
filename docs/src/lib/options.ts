@@ -1,4 +1,4 @@
-import { base } from '$app/paths';
+import { resolve } from '$app/paths';
 import { path } from './docs';
 
 export type Option = {
@@ -31,7 +31,7 @@ export type IndexedOption = ReturnType<typeof indexOption>;
 let request: Promise<IndexedOption[]> | undefined;
 
 export function loadOptions() {
-  request ??= fetch(`${base}/options.json`)
+  request ??= fetch(resolve('options.json'))
     .then((response) => {
       if (!response.ok) throw new Error('Could not load options');
       return response.json();

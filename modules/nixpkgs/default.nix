@@ -18,7 +18,7 @@ let
     }
     //
       lib.attrsets.genAttrs
-        (builtins.filter (name: builtins.hasAttr name lhs) [
+        (lib.lists.filter (name: lib.attrsets.hasAttr name lhs) [
           "packageOverrides"
           "perlPackageOverrides"
         ])
@@ -32,7 +32,7 @@ let
   configType = lib.types.mkOptionType {
     name = "nixpkgs-config";
     description = "Nixpkgs configuration";
-    check = value: builtins.isAttrs value || lib.trivial.isFunction value;
+    check = value: lib.attrsets.isAttrs value || lib.trivial.isFunction value;
     merge = _: lib.lists.foldr (definition: mergeConfig (callConfig definition.value)) { };
   };
   created = import cfg.source {
@@ -44,16 +44,15 @@ in
   options.nixpkgs = {
     source = lib.options.mkOption {
       type = lib.types.path;
-      description = "Nixpkgs source supplied by the flake input.";
+      description = "Nixpkgs source from the flake input.";
     };
-    pkgs = lib.darwin.options.mkNullableOption lib.types.pkgs "Optional existing aarch64-darwin package set.";
-    system = mkDefaultOption lib.types.str "aarch64-darwin" ''
-      Legacy default for nixpkgs.hostPlatform.
-    '';
+    pkgs = lib.darwin.options.mkNullableOption lib.types.pkgs "Preconfigured `aarch64-darwin` package set to reuse.";
+    system =
+      mkDefaultOption lib.types.str "aarch64-darwin"
+        "Fallback for `nixpkgs.hostPlatform` in older configurations.";
     hostPlatform =
-      mkDefaultOption (lib.types.either lib.types.str lib.types.attrs) cfg.system ''
-        Host platform used to import Nixpkgs. ndw supports only aarch64-darwin.
-      ''
+      mkDefaultOption (lib.types.either lib.types.str lib.types.attrs) cfg.system
+        "Target platform for Nixpkgs imports, limited to `aarch64-darwin`."
       // {
         apply =
           value:
@@ -66,14 +65,12 @@ in
           platform;
       };
     config = mkDefaultOption configType { } ''
-      Settings passed when importing Nixpkgs, as an attribute set or a
-      function accepting lib and pkgs. Definitions merge recursively,
-      allowUnfreePackages lists concatenate, and package override functions
-      compose by merging their results.
+      Settings to pass to Nixpkgs as an attribute set or a
+      function of `lib` and `pkgs`.
     '';
     overlays = mkDefaultOption (lib.types.listOf (
       lib.types.functionTo (lib.types.functionTo lib.types.attrs)
-    )) [ ] "Overlays applied when importing the Nixpkgs flake input.";
+    )) [ ] "Overlays to apply when importing Nixpkgs.";
   };
   config = {
     # Set the priority before forcing the package set so overrides stay lazy
@@ -83,7 +80,7 @@ in
     assertions = [
       {
         assertion = !(specialArgs ? pkgs);
-        message = "Use nixpkgs.pkgs or the system function's pkgs argument instead of special.args.pkgs so package configuration is checked";
+        message = "Move special.args.pkgs to nixpkgs.pkgs or the system function’s pkgs argument";
       }
       {
         assertion = cfg.pkgs == null || (cfg.config == { } && cfg.overlays == [ ]);

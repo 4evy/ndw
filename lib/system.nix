@@ -70,7 +70,7 @@ let
   # These arguments belong to evalModules or the nixpkgs module
   checkSpecialArgs =
     args:
-    assert lib.asserts.assertMsg (builtins.isAttrs args)
+    assert lib.asserts.assertMsg (lib.attrsets.isAttrs args)
       "darwin.system: special arguments must be an attribute set";
     let
       reserved = lib.lists.intersectLists [
@@ -81,7 +81,7 @@ let
         "_class"
         "_prefix"
         "pkgs"
-      ] (builtins.attrNames args);
+      ] (lib.attrsets.attrNames args);
     in
     assert lib.asserts.assertMsg (reserved == [ ]) ''
       darwin.system: special arguments cannot replace ${lib.strings.concatStringsSep ", " reserved}
@@ -92,7 +92,7 @@ let
   result = lib.modules.evalModules {
     class = "darwin";
     specialArgs = {
-      modulesPath = toString ../modules;
+      modulesPath = lib.toString ../modules;
     }
     // checkSpecialArgs (special.args or { });
     modules = [
@@ -107,26 +107,48 @@ let
     ++ modules
     ++ lib.lists.optional (pkgs != null) { nixpkgs.pkgs = pkgs; };
   };
-  expose =
+
+  # Duplicate declarations can abort the option merge before config.warnings
+  # is available. Check active imports while their source paths are intact
+  importsNixDarwin =
+    module:
+    let
+      # Flake sources often have anonymous store paths. Identify the tree
+      # by the module that installs nix-darwin's own command-line tools
+      path = lib.strings.match "(/.+/modules)/.*" (lib.toString module.file);
+    in
+    !module.disabled
+    && (
+      (path != null && lib.trivial.pathExists "${lib.lists.head path}/nix/nix-darwin.nix")
+      || lib.lists.any importsNixDarwin module.imports
+    );
+  checkImports =
     value:
     let
-      extendModules =
-        args:
-        expose (
-          value.extendModules (
-            args
-            // lib.attrsets.optionalAttrs (args ? specialArgs) {
-              specialArgs = checkSpecialArgs args.specialArgs;
-            }
-          )
-        );
+      checked = lib.trivial.warnIf (lib.lists.any importsNixDarwin value.graph) ''
+        Remove nix-darwin modules from this configuration's imports.
+        ndw already provides the Darwin modules. Loading both can declare
+        the same option twice.
+      '' value;
     in
-    value
-    // {
-      inherit (value._module.args) pkgs;
-      inherit lib extendModules;
-      system = value.config.system.build.toplevel;
-      extend.modules = extendModules;
-    };
+    value // { inherit (checked) config options _module; };
+
+  expose = value: lib.fixedPoints.fix (lib.fixedPoints.extends darwinAttrs (_: checkImports value));
+  darwinAttrs = finalAttrs: previousAttrs: {
+    inherit lib;
+    inherit (previousAttrs._module.args) pkgs;
+    system = finalAttrs.config.system.build.toplevel;
+    extend.modules = finalAttrs.extendModules;
+    extendModules =
+      args:
+      expose (
+        previousAttrs.extendModules (
+          args
+          // lib.attrsets.optionalAttrs (args ? specialArgs) {
+            specialArgs = checkSpecialArgs args.specialArgs;
+          }
+        )
+      );
+  };
 in
 expose result

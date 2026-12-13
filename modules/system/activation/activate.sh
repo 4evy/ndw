@@ -27,7 +27,7 @@ activation_finish() {
     rm --force -- "$activation_state/incoming" || printf >&2 'warning: could not remove temporary activation root\n'
   fi
   if [[ $activation_journaled == true && $status != 0 ]]; then
-    printf >&2 'Retry the switch or activate a known-good generation to reconcile pending changes.\n'
+    printf >&2 'Retry the switch or reactivate a working generation to finish recovery.\n'
   fi
   exit "$status"
 }
@@ -107,7 +107,9 @@ fi
 if [[ -n $profile ]]; then
   if ! type -P nix-env >/dev/null; then activation_fail 'profile updates require nix-env in the activation PATH'; fi
   # Canonicalize the directory without following the profile symlink
-  profile="$(readlink --canonicalize-missing -- "$(dirname -- "$profile")")/$(basename -- "$profile")"
+  profile_dir=$(dirname -- "$profile")
+  profile_dir=$(readlink --canonicalize-existing -- "$profile_dir")
+  profile=$profile_dir/${profile##*/}
 fi
 
 cd /
@@ -123,6 +125,10 @@ if [[ $check == false ]]; then
 elif [[ -f $activation_lock ]]; then
   exec 9<"$activation_lock"
   if ! flock --shared --nonblock 9; then activation_fail 'another Darwin activation is in progress'; fi
+fi
+if [[ -n $profile ]]; then
+  if [[ ! -d $profile_dir ]]; then activation_fail 'profile parent must be a directory'; fi
+  original_generation=$(profile_generation "$profile")
 fi
 if [[ -n $generation && $(readlink --canonicalize-existing -- "$profile-$generation-link") != "$system" ]]; then
   activation_fail 'rollback generation does not select this system'
@@ -174,15 +180,22 @@ fi
   activation_stage=
 ) 9>&-
 
+if [[ -n $profile ]]; then
+  activation_stage='rechecking the profile'
+  selected_generation=$(profile_generation "$profile")
+  if [[ $selected_generation != "$original_generation" ]]; then
+    activation_fail 'profile changed during activation'
+  fi
+  if [[ -n $generation && $(readlink --canonicalize-existing -- "$profile-$generation-link") != "$system" ]]; then
+    activation_fail 'rollback generation changed during activation'
+  fi
+fi
 activation_stage='publishing runtime links'
 ln --symbolic --force --no-target-directory -- "$system" /run/current-system
 ln --symbolic --force --no-target-directory -- /run/current-system "${activation_state%/*}/current-system"
 if [[ -n $profile ]]; then
   activation_stage='updating the profile'
   if [[ -n $generation ]]; then
-    if [[ $(readlink --canonicalize-existing -- "$profile-$generation-link") != "$system" ]]; then
-      activation_fail 'rollback generation changed during activation'
-    fi
     nix-env --profile "$profile" --switch-generation "$generation"
   else
     nix-env --profile "$profile" --set "$system"

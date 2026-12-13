@@ -26,7 +26,7 @@ in
       activation_state=${lib.strings.escapeShellArg paths.state}
       profile=${lib.strings.escapeShellArg config.system.profile}
     ''
-    + builtins.readFile ./activation/recovery.sh
+    + lib.trivial.readFile ./activation/recovery.sh
     + ''
       systemConfig=$(activation_recovery_system "$profile")
       if /usr/bin/grep -Fqx '# darwin: boot-aware activation' "$systemConfig/activate"; then

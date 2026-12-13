@@ -17,7 +17,7 @@ activation_recovery_system() {
     return 1
   fi
   if [[ $fallback == true ]] && activation_is_pending "$target"; then
-    printf >&2 'error: %s selects an uncommitted activation. Retry the switch or select a known-good generation explicitly\n' "$selected"
+    printf >&2 'error: %s has a pending activation, retry the switch or specify a working generation\n' "$selected"
     return 1
   fi
   printf '%s\n' "$target"

@@ -187,6 +187,7 @@ in
           + ''
             activation_nix_path=${lib.darwin.shell.doubleQuote (lib.strings.makeBinPath config.environment.profiles)}
           ''
+          + lib.trivial.readFile ./activation/profile.sh
           + builtins.readFile ./activation/recovery.sh
           + runner;
       }).overrideAttrs

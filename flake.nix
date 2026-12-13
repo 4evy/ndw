@@ -10,6 +10,10 @@
               inherit settingsScripts;
             }
             // {
+              runTest = import ./lib/testing {
+                lib = self;
+                inherit pkgs;
+              };
               system = import ./lib/system.nix {
                 lib = self;
                 inherit (inputs) determinate nixpkgs;

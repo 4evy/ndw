@@ -12,7 +12,8 @@
   - `defaults` converts preference domains to command argument lists
   - `settings` declares typed settings, plans changes, and generates scripts
 
-  The flake also adds `system`, which evaluates a Darwin configuration
+  The flake adds `system` to evaluate configurations and `runTest` to build
+  a test driver for a disposable macOS VM
 
   Reference documentation lives above the corresponding definitions, following
   Nixpkgs' documentation-comment convention with inputs, types, and examples.

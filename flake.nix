@@ -54,7 +54,7 @@
     };
 
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-  inputs.determinate.url = "github:DeterminateSystems/determinate/v3.24.2";
+  inputs.determinate.url = "github:DeterminateSystems/determinate/v3.25.0";
 
   description = "Darwin activation, shells, and launchd";
 }

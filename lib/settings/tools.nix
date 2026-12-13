@@ -12,8 +12,10 @@
   ],
 }:
 let
-  q = lib.escapeShellArg;
+  q = lib.strings.escapeShellArg;
   env = name: ''(builtins.getEnv "DARWIN_SETTINGS_${name}")'';
+  runtimeFlake = ''builtins.getFlake ("path:" + ${env "ROOT"})'';
+  runtimeLib = "(${runtimeFlake}).inputs.nixpkgs.lib";
   optional = name: ''(let value = ${env name}; in if value == "" then null else value)'';
   selection = ''
     only = ${env "ONLY"};
@@ -29,24 +31,28 @@ let
         };
       }'';
   current = ''
-    f: f {
+    f:
+    let
+      lib = ${runtimeLib};
+    in
+      f {
         ${selection}
         all = ${env "ALL"} == "true";
         build = ${env "BUILD"};
         againstFile = ${optional "AGAINST"};
         against = if ${env "AGAINST"} == "" then null else
-          import (builtins.toPath ${env "AGAINST"});
-        collected = builtins.fromJSON (builtins.readFile (${env "WORK"} + "/state.json"));
+          import ${env "AGAINST"};
+        collected = lib.trivial.importJSON (${env "WORK"} + "/state.json");
         uiRead = false;
       }'';
   capturedPath = ''
     let
       directory = ${env "DIRECTORY"};
       cwd = ${env "CWD"};
-      lib = (builtins.getFlake ("path:" + ${env "ROOT"})).inputs.nixpkgs.lib;
-      relative = lib.hasPrefix (cwd + "/") directory;
+      lib = ${runtimeLib};
+      relative = lib.strings.hasPrefix (cwd + "/") directory;
       base = if relative then "./." else "/.";
-      suffix = if relative then lib.removePrefix cwd directory else directory;
+      suffix = if relative then lib.strings.removePrefix cwd directory else directory;
     in "system.settings." + ${env "CAPTURE"} + " = " + base + " + "
       + lib.generators.toPretty {} suffix + ";"
   '';
@@ -61,15 +67,15 @@ let
         # Only the explicitly supplied Nix value is evaluated as code
         expression=${q ''
           f: f (let
-                      lib = (builtins.getFlake ("path:" + ${env "ROOT"})).inputs.nixpkgs.lib;
-                    in lib.setAttrByPath (lib.splitString "." ${env "OPTION"}) (''}"''${args[2]}"'))'
+            lib = ${runtimeLib};
+          in lib.attrsets.setAttrByPath (lib.strings.splitString "." ${env "OPTION"}) (''}"''${args[2]}"'))'
       '';
     };
     config = {
       arguments = [ "<file.nix>" ];
       text = ''
-        DARWIN_SETTINGS_CONFIG=$(realpath "''${args[1]}")
-        expression=${q "f: f (import (builtins.toPath ${env "CONFIG"}))"}
+        IFS= read -r -d "" DARWIN_SETTINGS_CONFIG < <(realpath -ez -- "''${args[1]}")
+        expression=${q "f: f (import ${env "CONFIG"})"}
       '';
     };
   };
@@ -110,7 +116,7 @@ let
         };
       };
       positional = ''
-        [ -z "$file" ] || usage
+        [[ -z $file && -n $1 ]] || usage
         file="$1"
       '';
       rejectUnknown = true;
@@ -120,8 +126,8 @@ let
       options = { };
     };
     apply = {
-      synopsis = lib.mapAttrsToList (
-        name: action: lib.concatStringsSep " " ([ name ] ++ action.arguments)
+      synopsis = lib.attrsets.mapAttrsToList (
+        name: action: lib.strings.concatStringsSep " " ([ name ] ++ action.arguments)
       ) applyActions;
       options.dry-run = {
         variable = "dry_run";
@@ -134,22 +140,26 @@ let
   };
   variable =
     name: option:
-    option.variable or "DARWIN_SETTINGS_${lib.toUpper (lib.replaceStrings [ "-" ] [ "_" ] name)}";
+    option.variable
+      or "DARWIN_SETTINGS_${lib.strings.toUpper (lib.strings.replaceStrings [ "-" ] [ "_" ] name)}";
   optionLabel =
-    name: option: "--${name}" + lib.optionalString (option ? argument) " ${option.argument}";
-  help = lib.mapAttrs (
+    name: option: "--${name}" + lib.strings.optionalString (option ? argument) " ${option.argument}";
+  help = lib.attrsets.mapAttrs (
     name: command:
-    lib.concatMapStringsSep "\n" (
+    lib.strings.concatMapStringsSep "\n" (
       synopsis:
       "darwin-settings-${name} ${synopsis}"
-      + lib.concatMapStrings (optionName: " [${optionLabel optionName command.options.${optionName}}]") (
-        lib.attrNames command.options
-      )
+      + lib.strings.concatMapStrings (
+        optionName: " [${optionLabel optionName command.options.${optionName}}]"
+      ) (lib.attrsets.attrNames command.options)
     ) command.synopsis
-    + lib.optionalString (command ? description) "\n${command.description}"
-    + lib.concatMapAttrsStringSep "" (
+    + lib.strings.optionalString (command ? description) "\n${command.description}"
+    + lib.strings.concatMapAttrsStringSep "" (
       optionName: option: "\n  ${optionLabel optionName option}   ${option.description}"
     ) command.options
+    + lib.strings.optionalString (
+      command ? positional
+    ) "\n  --   treat remaining arguments as positional values"
   ) commands;
   # Generate defaults, argument consumption, and validation from the same plan
   parse =
@@ -158,21 +168,27 @@ let
       command = commands.${name};
     in
     ''
-      ${lib.concatMapAttrsStringSep "\n" (
+      ${lib.strings.concatMapAttrsStringSep "\n" (
         name: option:
-        lib.optionalString (option.export or true) "export "
-        + lib.toShellVar (variable name option) (if option ? argument then "" else "false")
+        lib.strings.optionalString (option.export or true) "export "
+        + lib.strings.toShellVar (variable name option) (if option ? argument then "" else "false")
       ) command.options}
       while [ $# -gt 0 ]; do
         case "$1" in
-          ${lib.concatMapAttrsStringSep "\n" (name: option: ''
+          ${lib.strings.concatMapAttrsStringSep "\n" (name: option: ''
             --${name})
               ${
                 if option ? argument then
                   ''
-                    [ $# -ge 2 ] || usage
-                    ${lib.optionalString (option.directory or false) ''mkdir -p "$2"''}
-                    ${variable name option}=${if option.path or false then ''$(realpath "$2")'' else ''"$2"''}
+                    [[ $# -ge 2 && -n $2 && $2 != --* && $2 != -h ]] || usage
+                    ${
+                      if option.path or false then
+                        ''IFS= read -r -d "" ${variable name option} < <(realpath -${
+                          if option.directory or false then "m" else "e"
+                        }z -- "$2")''
+                      else
+                        ''${variable name option}="$2"''
+                    }
                     shift
                   ''
                 else
@@ -182,17 +198,25 @@ let
               }
               ;;
           '') command.options}
-          -h | --help) usage ;;
-          ${lib.optionalString (command.rejectUnknown or false) "-*) usage ;;"}
+          -h | --help) help; exit 0 ;;
+          --)
+            shift
+            while (( $# )); do
+              ${command.positional}
+              shift
+            done
+            break
+            ;;
+          ${lib.strings.optionalString (command.rejectUnknown or false) "-*) usage ;;"}
           *) ${command.positional} ;;
         esac
         shift
       done
-      ${lib.concatMapAttrsStringSep "\n" (
+      ${lib.strings.concatMapAttrsStringSep "\n" (
         name: option:
-        lib.optionalString (option ? choices) ''
+        lib.strings.optionalString (option ? choices) ''
           case "${"$"}${variable name option}" in
-            ${lib.concatMapStringsSep " | " q option.choices}) ;;
+            ${lib.strings.concatMapStringsSep " | " q option.choices}) ;;
             *) usage ;;
           esac
         ''
@@ -207,10 +231,10 @@ let
     }
   '';
   captureScript = ''
-    [ $# -eq 2 ] || usage
-    mkdir -p "$2"
+    if [[ $# == 1 && ( $1 == -h || $1 == --help ) ]]; then help; exit 0; fi
+    [[ $# == 2 && -n $1 && -n $2 ]] || usage
     export DARWIN_SETTINGS_CAPTURE="$1" DARWIN_SETTINGS_DIRECTORY
-    DARWIN_SETTINGS_DIRECTORY=$(realpath "$2")
+    IFS= read -r -d "" DARWIN_SETTINGS_DIRECTORY < <(realpath -mz -- "$2")
     script=$(collect)
     /bin/bash "$script" >/dev/null
     export DARWIN_SETTINGS_CWD="$PWD"
@@ -219,7 +243,7 @@ let
     exit
   '';
   currentScript = collectScript + ''
-    field() { /usr/bin/plutil -extract "$1" raw -expect string -o - "$work/result.json" 2>/dev/null; }
+    field() { /usr/bin/plutil -extract "$1" raw -expect string -o - -- "$work/result.json" 2>/dev/null; }
     # Preserve the current command's capture shorthand
     if [ "''${1:-}" = capture ]; then
       shift
@@ -228,6 +252,10 @@ let
 
     file=""
     ${parse "current"}
+    if [[ -L $file || ( -e $file && ! -f $file ) ]]; then
+      printf >&2 'error: refusing to replace a symlink or non-regular file: %s\n' "$file"
+      exit 1
+    fi
 
     script=$(collect)
     /bin/bash "$script" >"$work/state.json"
@@ -236,8 +264,14 @@ let
     "''${nix_command[@]}" eval --impure "path:$DARWIN_SETTINGS_ROOT#lib.darwin.settings.current" --apply ${q current} --json >"$work/result.json"
 
     if [ -n "$file" ]; then
-      field text >"$file"
-      echo "wrote $file: $(field summary)" >&2
+      (
+        IFS= read -r -d "" parent < <(dirname -z -- "$file")
+        output=$(mktemp --tmpdir="$parent" .darwin-settings.XXXXXXXXXX)
+        trap 'rm --force -- "$output"' EXIT
+        field text >"$output"
+        mv --force --no-target-directory -- "$output" "$file"
+      )
+      printf >&2 'wrote %s: %s\n' "$file" "$(field summary)"
     else
       field text
       field summary >&2
@@ -253,9 +287,12 @@ let
       runtimeInputs = lib.attrsets.attrValues { inherit coreutils; };
       excludeShellChecks = [ "SC2016" ];
       text = ''
-        export DARWIN_SETTINGS_ROOT=${q (toString settingsRoot)}
+        export DARWIN_SETTINGS_ROOT=${q (lib.toString settingsRoot)}
+        help() {
+          printf '%s\n' ${q help.${name}}
+        }
         usage() {
-          printf '%s\n' ${q help.${name}} >&2
+          help >&2
           exit 2
         }
         ${lib.darwin.shell.nixEnvironment nixPath}
@@ -267,8 +304,8 @@ let
           # Command substitutions do not inherit Bash's errexit by default
           "''${nix_command[@]}" build --impure --out-link "$work/script" --expr ${q ''
             let
-              flake = builtins.getFlake ("path:" + ${env "ROOT"});
-              pkgs = import flake.inputs.nixpkgs { system = builtins.currentSystem; };
+              flake = ${runtimeFlake};
+              pkgs = import flake.inputs.nixpkgs { };
             in pkgs.writeText "darwin-settings-script" (
           ''}"($expression) flake.lib.darwin.settings.$function)" || return
           # Execute the rooted file without passing its contents through argv
@@ -289,9 +326,9 @@ symlinkJoin {
 
       export DARWIN_SETTINGS_OPTION="" DARWIN_SETTINGS_CONFIG=""
       case "''${args[0]:-}" in
-        ${lib.concatMapAttrsStringSep "\n" (name: action: ''
+        ${lib.strings.concatMapAttrsStringSep "\n" (name: action: ''
           ${name})
-            [ "''${#args[@]}" -eq ${toString (1 + lib.length action.arguments)} ] || usage
+            [ "''${#args[@]}" -eq ${lib.toString (1 + lib.lists.length action.arguments)} ] || usage
             ${action.text}
             ;;
         '') applyActions}

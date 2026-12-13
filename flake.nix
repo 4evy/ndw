@@ -59,7 +59,12 @@
         darwin-settings = settingsTools;
         darwin-settings-scripts = settingsScripts;
       };
-      checks.aarch64-darwin.settings-scripts = settingsScripts;
+      checks.aarch64-darwin = import ./tests {
+        inherit lib pkgs;
+        inherit (inputs.self) flakeModules overlays;
+        inherit (inputs.self.lib) darwinSystem;
+        packages = inputs.self.packages.aarch64-darwin;
+      };
       apps.aarch64-darwin =
         lib.attrsets.genAttrs [ "settings-current" "settings-capture" "settings-apply" ]
           (name: {

@@ -33,8 +33,8 @@ let
   ++ lib.attrsets.mapAttrsToList (_: user: {
     user = user.name;
     inherit (user) uid gid createHome;
-    home = if user.home == null then null else toString user.home;
-    managed = builtins.elem user.name config.users.knownUsers;
+    home = if user.home == null then null else lib.toString user.home;
+    managed = lib.lists.elem user.name config.users.knownUsers;
     source = "${userApplications.${user.name}}/Applications";
   }) (lib.attrsets.filterAttrs (_: user: user.packages != [ ]) config.users.users);
   inventory =
@@ -43,7 +43,7 @@ let
       find ${if follow then "-L" else "-P"} ${source} -mindepth 1 -maxdepth 1 -printf '%f\0%y\0%U\0' \
         | jq --raw-input --slurp ${q plan.inventory}
     '';
-  manifests = map (
+  manifests = lib.lists.map (
     owner:
     pkgs.runCommand "application-owner.json"
       {
@@ -51,7 +51,7 @@ let
       }
       ''
         ${inventory (q owner.source) true} \
-          | jq --argjson owner ${q (builtins.toJSON owner)} '$owner + {entries: .}' > "$out"
+          | jq --argjson owner ${q (lib.strings.toJSON owner)} '$owner + {entries: .}' > "$out"
       ''
   ) owners;
   manifest =
@@ -60,7 +60,7 @@ let
         nativeBuildInputs = lib.attrsets.attrValues { inherit (pkgs) jq; };
       }
       ''
-        jq --slurp . ${lib.strings.escapeShellArgs (map toString manifests)} > "$out"
+        jq --slurp . ${lib.strings.escapeShellArgs (lib.lists.map lib.toString manifests)} > "$out"
       '';
 in
 {
@@ -73,56 +73,52 @@ in
     system.activation.steps.applications = {
       deps = [ "users" ];
       runtimeInputs = lib.attrsets.attrValues { inherit (pkgs) findutils jq; };
-      checks = ''
-        applications_previous='[]'
-        for previous_system in "''${activation_previous_systems[@]}"; do
-          if [[ -f $previous_system/applications.json ]]; then
-            previous=$(jq --compact-output . "$previous_system/applications.json")
-          elif [[ -d $previous_system/Applications ]]; then
-            # Import the application tree recorded by older system generations
-            previous=$(${inventory ''"$previous_system/Applications"'' true} \
-              | jq --arg source "$previous_system/Applications" '[{user: "", uid: 0, gid: 0, source: $source, entries: .}]')
-          else
-            continue
+      history.applications_previous = {
+        path = "applications.json";
+        legacy = ''
+          if [[ -d $previous_system/Applications ]]; then
+            ${inventory ''"$previous_system/Applications"'' true} \
+              | jq --arg source "$previous_system/Applications" '[{user: "", uid: 0, gid: 0, source: $source, entries: .}]'
           fi
-          applications_previous=$(jq --argjson previous "$previous" '. + $previous' <<< "$applications_previous")
-        done
+        '';
+      };
+      checks = ''
         if ${plan.legacyLink "'/Applications/Nix Apps'"}; then
           previous=$(${inventory "'/Applications/Nix Apps'" true} \
             | jq '[{user: "", uid: 0, gid: 0, entries: .}]')
           applications_previous=$(jq --argjson previous "$previous" '. + $previous' <<< "$applications_previous")
         fi
-        applications_tasks=$(jq --argjson previous "$applications_previous" \
-          --arg empty ${q (toString pkgs.emptyDirectory)} ${q plan.tasks} ${manifest})
-        applications_plan='[]'
-        ${plan.readRecords { entry = "tojson"; } "$applications_tasks" ''
-          ${lib.strings.concatMapStringsSep "\n"
-            (field: ''${field}=$(jq --raw-output '.${field}' <<< "$entry")'')
-            [
-              "user"
-              "uid"
-              "gid"
-            ]
-          }
+        # Resolve unpinned accounts before grouping generations by UID so
+        # adding or removing an explicit UID preserves application ownership
+        applications_unpinned=$(jq --argjson previous "$applications_previous" '
+          [.[], $previous[]] | map(select(.uid == null) | .user) | unique[]
+        ' --raw-output ${manifest})
+        applications_uids='{}'
+        while IFS= read -r user; do
+          if [[ -n $user ]] && uid=$(id --user -- "$user" 2>/dev/null); then
+            applications_uids=$(jq --arg user "$user" --argjson uid "$uid" '.[$user] = $uid' <<< "$applications_uids")
+          fi
+        done <<< "$applications_unpinned"
+        applications_tasks=$(jq --argjson previous "$applications_previous" --argjson uids "$applications_uids" \
+          --arg empty ${q (lib.toString pkgs.emptyDirectory)} ${q plan.tasks} ${manifest})
+        applications_entries=()
+        ${plan.readRecords plan.ownerFields "$applications_tasks" ''
           if [[ -z $user ]]; then
             target='/Applications/Nix Apps'
           else
             if actual_uid=$(id --user -- "$user" 2>/dev/null); then
               if [[ $actual_uid != "$uid" ]]; then
-                if jq --exit-status '.current' <<< "$entry" >/dev/null; then
+                if [[ $current == true ]]; then
                   ${lib.darwin.shell.fail "error: unexpected UID for an application owner"}
                 fi
                 printf >&2 'warning: keeping applications for replaced user %s\n' "$user"
                 continue
               fi
-              record=''${user//\\/\\\\}
-              home=$(/usr/bin/dscl -plist /Search -read "/Users/$record" NFSHomeDirectory \
-                | /usr/bin/plutil -extract 'dsAttrTypeStandard:NFSHomeDirectory.0' raw -o - -)
-              if ! jq --exit-status '.managed // false' <<< "$entry" >/dev/null; then gid=$(id --group -- "$user"); fi
-            elif jq --exit-status '.current and .managed and .home != null' <<< "$entry" >/dev/null; then
-              home=$(jq --raw-output '.home' <<< "$entry")
-              ${lib.darwin.shell.failIf ''[[ ! -d $home ]] && ! jq --exit-status '.createHome' <<< "$entry" >/dev/null'' "application owner needs an existing home or createHome"}
-            elif jq --exit-status '.current' <<< "$entry" >/dev/null; then
+              home=$(users_home "$user")
+              if [[ $managed != true ]]; then gid=$(id --group -- "$user"); fi
+            elif [[ $current == true && $managed == true && -n $home ]]; then
+              ${lib.darwin.shell.failIf "[[ ! -d $home && $create_home != true ]]" "application owner needs an existing home or createHome"}
+            elif [[ $current == true ]]; then
               ${lib.darwin.shell.fail "error: application owner needs an existing home or createHome with an explicit home"}
             else
               printf >&2 'warning: keeping applications for unavailable user %s\n' "$user"
@@ -139,32 +135,28 @@ in
             legacy=true
             existing='[]'
           elif [[ -L $parent || -L $target || ( -e $parent && ! -d $parent ) || ( -e $target && ! -d $target ) ]]; then
-            if jq --exit-status '.entries | length == 0' <<< "$entry" >/dev/null; then continue; fi
+            if [[ $empty == true ]]; then continue; fi
             ${lib.darwin.shell.fail "error: application directory was replaced or is an unrelated symlink"}
           elif [[ -d $target ]]; then
-            if [[ $(stat --format=%u -- "$target") != "$uid" ]] \
-              && jq --exit-status '.entries | length == 0' <<< "$entry" >/dev/null; then continue; fi
-            ${lib.darwin.shell.failIf ''[[ $(stat --format=%u -- "$target") != "$uid" ]]'' "application directory has an unexpected owner"}
+            owner_uid=$(stat --format=%u -- "$target")
+            if [[ $owner_uid != "$uid" && $empty == true ]]; then continue; fi
+            ${lib.darwin.shell.failIf ''[[ $owner_uid != "$uid" ]]'' "application directory has an unexpected owner"}
             existing=$(${inventory ''"$target"'' false})
           else
             existing='[]'
           fi
-          entry=$(jq --arg target "$target" --argjson gid "$gid" '. + {target: $target, gid: $gid}' <<< "$entry" \
-            | jq --argjson existing "$existing" --argjson legacy "$legacy" ${q plan.reconcile})
-          if [[ $legacy == true ]] || jq --exit-status '.names | length > 0' <<< "$entry" >/dev/null; then
-            applications_plan=$(jq --argjson entry "$entry" '. + [$entry]' <<< "$applications_plan")
-          fi
+          entry=$(jq --compact-output --arg target "$target" --argjson gid "$gid" \
+            --argjson existing "$existing" --argjson legacy "$legacy" ${q plan.reconcile} <<< "$entry")
+          applications_entries+=("$entry")
         ''}
+        applications_plan=$(jq --compact-output --slurp . <<<"''${applications_entries[*]}")
       '';
       inherit (deploy) prepare;
       text =
         deploy.text
         + lib.strings.optionalString (config.system.primary.user != null) ''
           # Retire historical user links after the system bundles are available
-          record=${q config.system.primary.user}
-          record=''${record//\\/\\\\}
-          applications_home=$(/usr/bin/dscl -plist /Search -read "/Users/$record" NFSHomeDirectory \
-            | /usr/bin/plutil -extract 'dsAttrTypeStandard:NFSHomeDirectory.0' raw -o - -)
+          applications_home=$(users_home ${q config.system.primary.user})
           if ${plan.legacyLink ''"$applications_home/Applications"''}; then
             rm -- "$applications_home/Applications"
           elif [[ ! -L $applications_home/Applications ]] \

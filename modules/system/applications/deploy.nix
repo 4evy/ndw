@@ -18,7 +18,7 @@ let
       [
         (lib.meta.getExe pkgs.rsync)
       ]
-      ++ map (flag: "--${flag}") [
+      ++ lib.lists.map (flag: "--${flag}") [
         "recursive"
         "links"
         "perms"
